@@ -1,0 +1,88 @@
+# Apollo Router configuration (Router v2).
+#
+# This file is the production-safe baseline: no introspection, no Sandbox,
+# no subgraph error details. For local development, start the router with
+# `--dev` (docker-compose.yml does this), which turns those on.
+#
+# Values written as ${env.NAME:-default} are read from environment variables,
+# so the same file is used locally and on ECS.
+# Reference: https://www.apollographql.com/docs/graphos/routing/configuration
+
+supergraph:
+  listen: 0.0.0.0:4000
+  path: /graphql
+  introspection: false
+
+# Where each subgraph lives at runtime. This overrides the routing_url baked into
+# the supergraph, so one supergraph artifact runs in every environment and only
+# these variables change (docker-compose locally, ECS task definition on AWS).
+# No default on purpose: a missing URL stops the router at startup instead of
+# silently routing to the wrong place.
+override_subgraph_url:
+  identity: ${env.IDENTITY_SUBGRAPH_URL}
+
+# Liveness/readiness for Docker and the ALB target group.
+health_check:
+  enabled: true
+  listen: 0.0.0.0:8088
+  path: /health
+
+homepage:
+  enabled: false
+
+sandbox:
+  enabled: false
+
+cors:
+  allow_credentials: true
+  policies:
+    - origins:
+        - ${env.FRONTEND_ORIGIN:-http://localhost:3000}
+
+# The router forwards these headers to every subgraph. Each service validates
+# the bearer token itself; the gateway holds no business or authorization rules.
+headers:
+  all:
+    request:
+      operations:
+        - propagate:
+            named: authorization
+        - propagate:
+            named: x-correlation-id
+        - propagate:
+            named: accept-language
+
+# Reject abusive operations before they are planned. These limits are free;
+# max_depth / max_height / max_aliases / max_root_fields need a GraphOS license
+# (APOLLO_KEY + APOLLO_GRAPH_REF), so the router refuses to start with them.
+limits:
+  router:
+    http_max_request_bytes: 2000000
+    parser_max_recursion: 300
+    parser_max_tokens: 15000
+
+traffic_shaping:
+  router:
+    timeout: 30s
+  all:
+    timeout: 10s
+    deduplicate_query: true
+
+telemetry:
+  exporters:
+    logging:
+      stdout:
+        enabled: true
+        format: json
+    metrics:
+      prometheus:
+        enabled: true
+        listen: 0.0.0.0:9090
+        path: /metrics
+
+# --- Next step: validate JWTs at the gateway once Identity exposes a JWKS ---
+# authentication:
+#   router:
+#     jwt:
+#       jwks:
+#         - url: ${env.IDENTITY_JWKS_URL:-http://host.docker.internal:5007/.well-known/jwks.json}

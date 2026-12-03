@@ -1,0 +1,39 @@
+# Supergraph composition config for the development environment (Rover).
+#
+#   make compose   ->   supergraph/supergraph.graphql
+#
+# routing_url: where the router sends requests for each subgraph. The router
+#              runs in Docker, so host.docker.internal reaches services started
+#              on the host with `dotnet run` or their own docker-compose.
+# schema:      where Rover reads the subgraph SDL from.
+#              - file:        a checked-in SDL snapshot (works offline)
+#              - subgraph_url: introspect the running service instead, e.g.
+#                  schema:
+#                    subgraph_url: http://localhost:5007/graphql
+#
+# Port convention (host): customer 5001, product 5002, application 5003,
+# underwriting 5004, policy 5005, billing 5006, identity 5007, claims 5008.
+
+federation_version: =2.11.2
+
+subgraphs:
+  # insurance-identity-service (Identity.Api, Hot Chocolate + Apollo Federation).
+  # Refresh the snapshot with `make introspect-identity` while the service runs.
+  identity:
+    routing_url: http://host.docker.internal:5007/graphql
+    schema:
+      file: ../subgraphs/identity.graphql
+
+  # Add each subgraph here once its service exposes GraphQL:
+  # customer:
+  #   routing_url: http://host.docker.internal:5001/graphql
+  #   schema:
+  #     file: ../subgraphs/customer.graphql
+  # application:
+  #   routing_url: http://host.docker.internal:5003/graphql
+  #   schema:
+  #     file: ../subgraphs/application.graphql
+  # policy:
+  #   routing_url: http://host.docker.internal:5005/graphql
+  #   schema:
+  #     file: ../subgraphs/policy.graphql

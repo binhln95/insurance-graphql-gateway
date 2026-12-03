@@ -1,0 +1,44 @@
+# Local GraphQL gateway.
+#
+#   make compose   # build supergraph/supergraph.graphql from config/development.yaml
+#   make up        # start Apollo Router on http://localhost:4000/graphql
+#
+# Subgraph services run from their own repositories (dotnet run or their own
+# docker-compose). Their URLs come from *_SUBGRAPH_URL variables: the defaults
+# below reach services debugged on the host; put overrides in .env
+# (see .env.example).
+
+services:
+  router:
+    image: ghcr.io/apollographql/router:${ROUTER_VERSION:-v2.19.1}
+    container_name: insurance-graphql-router
+    command:
+      - --dev
+      - --hot-reload
+      - --config
+      - /dist/config/router.yaml
+      - --supergraph
+      - /dist/schema/supergraph.graphql
+    environment:
+      APOLLO_TELEMETRY_DISABLED: "true"
+      FRONTEND_ORIGIN: ${FRONTEND_ORIGIN:-http://localhost:3000}
+      # Subgraph URLs (read by override_subgraph_url in router.yaml)
+      IDENTITY_SUBGRAPH_URL: ${IDENTITY_SUBGRAPH_URL:-http://host.docker.internal:5007/graphql}
+    ports:
+      - "4000:4000" # GraphQL endpoint + Sandbox (dev)
+      - "8088:8088" # health check
+      - "9090:9090" # Prometheus metrics
+    volumes:
+      - ./router/router.yaml:/dist/config/router.yaml:ro
+      - ./supergraph:/dist/schema:ro
+    extra_hosts:
+      - "host.docker.internal:host-gateway" # needed on Linux; harmless on macOS/Windows
+    networks:
+      - insurance-platform
+    restart: unless-stopped
+
+networks:
+  # Shared network so service compose files can join it and the router can
+  # reach them by container name (e.g. http://insurance-customer-api:8080/graphql).
+  insurance-platform:
+    name: insurance-platform

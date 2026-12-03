@@ -1,0 +1,40 @@
+ENV           ?= development
+ROVER         := npx -y @apollo/rover@latest
+ROVER_ENV     := APOLLO_ELV2_LICENSE=accept APOLLO_TELEMETRY_DISABLED=1
+ROUTER_IMAGE  := ghcr.io/apollographql/router:v2.19.1
+SUPERGRAPH    := supergraph/supergraph.graphql
+
+.PHONY: help compose check validate up down logs health
+
+# Default introspection URL per subgraph (host ports from config/development.yaml)
+introspect-identity: URL ?= http://localhost:5007/graphql
+
+help: ## List targets
+	@grep -E '^[a-z%-]+:.*##' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-10s %s\n", $$1, $$2}'
+
+compose: ## Compose the supergraph schema from config/$(ENV).yaml
+	$(ROVER_ENV) $(ROVER) supergraph compose --config config/$(ENV).yaml --output $(SUPERGRAPH)
+
+introspect-%: ## Snapshot a running subgraph's SDL, e.g. make introspect-identity URL=http://localhost:5007/graphql
+	$(ROVER_ENV) $(ROVER) subgraph introspect $(URL) --output subgraphs/$*.graphql
+
+check: compose ## Fail if the committed supergraph is out of date (for CI)
+	git diff --exit-code -- $(SUPERGRAPH)
+
+# Placeholder values so ${env.*} in router.yaml expands; only the shape is checked.
+VALIDATE_ENV  := -e IDENTITY_SUBGRAPH_URL=http://validate.local/graphql
+
+validate: ## Validate router/router.yaml against the router version in use
+	docker run --rm $(VALIDATE_ENV) -v $(CURDIR)/router:/cfg:ro $(ROUTER_IMAGE) config validate /cfg/router.yaml
+
+up: ## Start Apollo Router
+	docker compose up -d
+
+down: ## Stop Apollo Router
+	docker compose down
+
+logs: ## Follow router logs
+	docker compose logs -f router
+
+health: ## Query the router health check
+	curl -fsS http://localhost:8088/health && echo
