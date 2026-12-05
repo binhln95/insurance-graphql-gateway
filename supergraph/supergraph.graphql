@@ -3,6 +3,7 @@ schema
   @link(url: "https://specs.apollo.dev/join/v0.3", for: EXECUTION)
 {
   query: Query
+  mutation: Mutation
 }
 
 directive @join__enumValue(graph: join__Graph!) repeatable on ENUM_VALUE
@@ -19,12 +20,68 @@ directive @join__unionMember(graph: join__Graph!, member: String!) repeatable on
 
 directive @link(url: String, as: String, for: link__Purpose, import: [link__Import]) repeatable on SCHEMA
 
+"""Defines when a policy shall be executed."""
+enum ApplyPolicy
+  @join__type(graph: IDENTITY)
+{
+  """Before the resolver was executed."""
+  BEFORE_RESOLVER @join__enumValue(graph: IDENTITY)
+
+  """After the resolver was executed."""
+  AFTER_RESOLVER @join__enumValue(graph: IDENTITY)
+
+  """The policy is applied in the validation step before the execution."""
+  VALIDATION @join__enumValue(graph: IDENTITY)
+}
+
+type AuthPayload
+  @join__type(graph: IDENTITY)
+{
+  userId: UUID!
+  accessToken: String!
+  accessTokenExpiresAt: DateTime!
+  refreshToken: String!
+  refreshTokenExpiresAt: DateTime!
+  tokenType: String!
+}
+
+input ChangePasswordInput
+  @join__type(graph: IDENTITY)
+{
+  currentPassword: String!
+  newPassword: String!
+}
+
+type CurrentUser
+  @join__type(graph: IDENTITY)
+{
+  id: UUID!
+  email: String!
+  displayName: String
+  userType: String!
+  status: String!
+  emailVerified: Boolean!
+  lastLoginAt: DateTime
+  tenantId: UUID!
+  tenantCode: String!
+  tenantName: String!
+  roles: [String!]!
+  permissions: [String!]!
+}
+
 """
 The `DateTime` scalar type represents a date and time with time zone offset information.
 """
 scalar DateTime
   @join__type(graph: IDENTITY)
   @specifiedBy(url: "https://scalars.graphql.org/chillicream/date-time.html")
+
+input ForgotPasswordInput
+  @join__type(graph: IDENTITY)
+{
+  tenantCode: String!
+  email: String!
+}
 
 scalar join__FieldSet
 
@@ -46,9 +103,88 @@ enum link__Purpose {
   EXECUTION
 }
 
+input LoginInput
+  @join__type(graph: IDENTITY)
+{
+  tenantCode: String!
+  email: String!
+  password: String!
+}
+
+input LogoutInput
+  @join__type(graph: IDENTITY)
+{
+  refreshToken: String!
+}
+
+type Mutation
+  @join__type(graph: IDENTITY)
+{
+  register(input: RegisterInput!): RegisterPayload!
+  verifyEmail(input: VerifyEmailInput!): Boolean!
+  resendVerificationEmail(input: ResendVerificationEmailInput!): Boolean!
+  login(input: LoginInput!): AuthPayload!
+  refreshToken(input: RefreshTokenInput!): AuthPayload!
+  logout(input: LogoutInput!): Boolean!
+  logoutAll: Boolean!
+  forgotPassword(input: ForgotPasswordInput!): Boolean!
+  resetPassword(input: ResetPasswordInput!): Boolean!
+  changePassword(input: ChangePasswordInput!): Boolean!
+}
+
 type Query
   @join__type(graph: IDENTITY)
 {
+  me: CurrentUser!
   ping(message: String!): String!
   serverTime: DateTime!
+}
+
+input RefreshTokenInput
+  @join__type(graph: IDENTITY)
+{
+  refreshToken: String!
+}
+
+input RegisterInput
+  @join__type(graph: IDENTITY)
+{
+  tenantCode: String!
+  email: String!
+  password: String!
+  displayName: String
+}
+
+type RegisterPayload
+  @join__type(graph: IDENTITY)
+{
+  userId: UUID!
+  emailVerificationRequired: Boolean!
+}
+
+input ResendVerificationEmailInput
+  @join__type(graph: IDENTITY)
+{
+  tenantCode: String!
+  email: String!
+}
+
+input ResetPasswordInput
+  @join__type(graph: IDENTITY)
+{
+  token: String!
+  newPassword: String!
+}
+
+"""
+The `UUID` scalar type represents a Universally Unique Identifier (UUID) as defined by RFC 9562.
+"""
+scalar UUID
+  @join__type(graph: IDENTITY)
+  @specifiedBy(url: "https://scalars.graphql.org/chillicream/uuid.html")
+
+input VerifyEmailInput
+  @join__type(graph: IDENTITY)
+{
+  token: String!
 }

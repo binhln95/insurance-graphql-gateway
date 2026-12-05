@@ -4,7 +4,7 @@ ROVER_ENV     := APOLLO_ELV2_LICENSE=accept APOLLO_TELEMETRY_DISABLED=1
 ROUTER_IMAGE  := ghcr.io/apollographql/router:v2.19.1
 SUPERGRAPH    := supergraph/supergraph.graphql
 
-.PHONY: help compose check validate up down logs health
+.PHONY: help compose sync check validate up down logs health
 
 # Default introspection URL per subgraph (host ports from config/development.yaml)
 introspect-identity: URL ?= http://localhost:5007/graphql
@@ -17,6 +17,8 @@ compose: ## Compose the supergraph schema from config/$(ENV).yaml
 
 introspect-%: ## Snapshot a running subgraph's SDL, e.g. make introspect-identity URL=http://localhost:5007/graphql
 	$(ROVER_ENV) $(ROVER) subgraph introspect $(URL) --output subgraphs/$*.graphql
+
+sync: introspect-identity compose ## Re-snapshot every running subgraph and recompose (router hot-reloads)
 
 check: compose ## Fail if the committed supergraph is out of date (for CI)
 	git diff --exit-code -- $(SUPERGRAPH)

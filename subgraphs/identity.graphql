@@ -4,17 +4,117 @@ schema
     import: ["@tag", "FieldSet"]
   ) {
   query: Query
+  mutation: Mutation
 }
 
 type Query {
+  me: CurrentUser! @cost(weight: "10")
   ping(message: String!): String! @cost(weight: "10")
   serverTime: DateTime! @cost(weight: "10")
   _service: _Service!
 }
 
+type Mutation {
+  register(input: RegisterInput!): RegisterPayload! @cost(weight: "10")
+  verifyEmail(input: VerifyEmailInput!): Boolean! @cost(weight: "10")
+  resendVerificationEmail(input: ResendVerificationEmailInput!): Boolean!
+    @cost(weight: "10")
+  login(input: LoginInput!): AuthPayload! @cost(weight: "10")
+  refreshToken(input: RefreshTokenInput!): AuthPayload! @cost(weight: "10")
+  logout(input: LogoutInput!): Boolean! @cost(weight: "10")
+  logoutAll: Boolean! @cost(weight: "10")
+  forgotPassword(input: ForgotPasswordInput!): Boolean! @cost(weight: "10")
+  resetPassword(input: ResetPasswordInput!): Boolean! @cost(weight: "10")
+  changePassword(input: ChangePasswordInput!): Boolean! @cost(weight: "10")
+}
+
 "This type provides a field named sdl: String! which exposes the SDL of the service's schema. This SDL (schema definition language) is a printed version of the service's schema including the annotations of federation directives. This SDL does not include the additions of the federation spec."
 type _Service {
   sdl: String!
+}
+
+type AuthPayload {
+  userId: UUID!
+  accessToken: String!
+  accessTokenExpiresAt: DateTime!
+  refreshToken: String!
+  refreshTokenExpiresAt: DateTime!
+  tokenType: String!
+}
+
+type CurrentUser {
+  id: UUID!
+  email: String!
+  displayName: String
+  userType: String!
+  status: String!
+  emailVerified: Boolean!
+  lastLoginAt: DateTime
+  tenantId: UUID!
+  tenantCode: String!
+  tenantName: String!
+  roles: [String!]!
+  permissions: [String!]!
+}
+
+type RegisterPayload {
+  userId: UUID!
+  emailVerificationRequired: Boolean!
+}
+
+input ChangePasswordInput {
+  currentPassword: String!
+  newPassword: String!
+}
+
+input ForgotPasswordInput {
+  tenantCode: String!
+  email: String!
+}
+
+input LoginInput {
+  tenantCode: String!
+  email: String!
+  password: String!
+}
+
+input LogoutInput {
+  refreshToken: String!
+}
+
+input RefreshTokenInput {
+  refreshToken: String!
+}
+
+input RegisterInput {
+  tenantCode: String!
+  email: String!
+  password: String!
+  displayName: String
+}
+
+input ResendVerificationEmailInput {
+  tenantCode: String!
+  email: String!
+}
+
+input ResetPasswordInput {
+  token: String!
+  newPassword: String!
+}
+
+input VerifyEmailInput {
+  token: String!
+}
+
+"Defines when a policy shall be executed."
+enum ApplyPolicy {
+  "Before the resolver was executed."
+  BEFORE_RESOLVER
+  "After the resolver was executed."
+  AFTER_RESOLVER
+  "The policy is applied in the validation step before the execution."
+  VALIDATION
 }
 
 "The _Any scalar is used to pass representations of entities from external services into the root _entities field for execution. Validation of the _Any scalar is done by matching the __typename and @external fields defined in the schema."
@@ -26,6 +126,10 @@ scalar DateTime
 
 "Scalar representing a set of fields."
 scalar FieldSet
+
+"The `UUID` scalar type represents a Universally Unique Identifier (UUID) as defined by RFC 9562."
+scalar UUID
+  @specifiedBy(url: "https://scalars.graphql.org/chillicream/uuid.html")
 
 "The purpose of the `cost` directive is to define a `weight` for GraphQL types, fields, and arguments. Static analysis can use these weights when calculating the overall cost of a query or response."
 directive @cost(
