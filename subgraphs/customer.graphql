@@ -1,0 +1,234 @@
+schema
+  @link(
+    url: "https://specs.apollo.dev/federation/v2.6"
+    import: ["@key", "@tag", "FieldSet"]
+  ) {
+  query: Query
+  mutation: Mutation
+}
+
+type Query {
+  customer(id: UUID!): Customer @cost(weight: "10")
+  customers(
+    name: String
+    email: String
+    status: CustomerStatus
+    page: Int! = 1
+    pageSize: Int! = 20
+  ): CustomerPage! @cost(weight: "10")
+  allCustomers(status: CustomerStatus): [Customer!]! @cost(weight: "10")
+  _service: _Service!
+  _entities(representations: [_Any!]!): [_Entity]! @cost(weight: "10")
+}
+
+type Mutation {
+  registerCustomer(input: RegisterCustomerInput!): Customer! @cost(weight: "10")
+  updateCustomerPersonalDetails(input: UpdateCustomerPersonalDetailsInput!): Customer!
+    @cost(weight: "10")
+  updateCustomerContactDetails(input: UpdateCustomerContactDetailsInput!): Customer!
+    @cost(weight: "10")
+  addCustomerAddress(input: AddCustomerAddressInput!): Customer!
+    @cost(weight: "10")
+  updateCustomerAddress(input: UpdateCustomerAddressInput!): Customer!
+    @cost(weight: "10")
+  removeCustomerAddress(input: RemoveCustomerAddressInput!): Customer!
+    @cost(weight: "10")
+  setPrimaryCustomerAddress(input: SetPrimaryCustomerAddressInput!): Customer!
+    @cost(weight: "10")
+  deactivateCustomer(input: DeactivateCustomerInput!): Customer!
+    @cost(weight: "10")
+  reactivateCustomer(input: ReactivateCustomerInput!): Customer!
+    @cost(weight: "10")
+}
+
+"This type provides a field named sdl: String! which exposes the SDL of the service's schema. This SDL (schema definition language) is a printed version of the service's schema including the annotations of federation directives. This SDL does not include the additions of the federation spec."
+type _Service {
+  sdl: String!
+}
+
+type Address {
+  "ISO 3166-1 alpha-2 country code, e.g. SG."
+  countryCode: String!
+  "State, province or region, where the country uses one."
+  region: String
+  id: UUID!
+  type: AddressType!
+  line1: String!
+  line2: String
+  city: String!
+  postalCode: String
+  isPrimary: Boolean!
+}
+
+type Customer @key(fields: "id") {
+  "Owning tenant, from the Identity service."
+  tenantId: UUID!
+  "First, middle and last name joined with spaces."
+  fullName: String!
+  "The primary address comes first."
+  addresses: [Address!]!
+  id: UUID!
+  firstName: String!
+  middleName: String
+  lastName: String!
+  dateOfBirth: LocalDate!
+  gender: Gender!
+  email: String!
+  phoneNumber: String
+  status: CustomerStatus!
+  deactivatedAt: DateTime
+  deactivationReason: String
+}
+
+type CustomerPage {
+  "1-based page number."
+  page: Int!
+  items: [Customer!]!
+  pageSize: Int!
+  totalCount: Int!
+  totalPages: Int!
+  hasNextPage: Boolean!
+  hasPreviousPage: Boolean!
+}
+
+"Union of all types that key directive applied. This information is needed by the Apollo federation gateway."
+union _Entity = Customer
+
+input AddCustomerAddressInput {
+  customerId: UUID!
+  address: AddressInput!
+  makePrimary: Boolean! = false
+}
+
+input AddressInput {
+  type: AddressType!
+  line1: String!
+  line2: String
+  city: String!
+  region: String
+  postalCode: String
+  countryCode: String!
+}
+
+input DeactivateCustomerInput {
+  customerId: UUID!
+  reason: String!
+}
+
+input ReactivateCustomerInput {
+  customerId: UUID!
+}
+
+input RegisterCustomerInput {
+  firstName: String!
+  middleName: String
+  lastName: String!
+  dateOfBirth: LocalDate!
+  gender: Gender!
+  email: String!
+  phoneNumber: String
+  address: AddressInput
+}
+
+input RemoveCustomerAddressInput {
+  customerId: UUID!
+  addressId: UUID!
+}
+
+input SetPrimaryCustomerAddressInput {
+  customerId: UUID!
+  addressId: UUID!
+}
+
+input UpdateCustomerAddressInput {
+  customerId: UUID!
+  addressId: UUID!
+  address: AddressInput!
+}
+
+input UpdateCustomerContactDetailsInput {
+  customerId: UUID!
+  email: String!
+  phoneNumber: String
+}
+
+input UpdateCustomerPersonalDetailsInput {
+  customerId: UUID!
+  firstName: String!
+  middleName: String
+  lastName: String!
+  dateOfBirth: LocalDate!
+  gender: Gender!
+}
+
+enum AddressType {
+  RESIDENTIAL
+  MAILING
+  BILLING
+  WORK
+}
+
+"Defines when a policy shall be executed."
+enum ApplyPolicy {
+  "Before the resolver was executed."
+  BEFORE_RESOLVER
+  "After the resolver was executed."
+  AFTER_RESOLVER
+  "The policy is applied in the validation step before the execution."
+  VALIDATION
+}
+
+enum CustomerStatus {
+  ACTIVE
+  DEACTIVATED
+}
+
+enum Gender {
+  UNSPECIFIED
+  MALE
+  FEMALE
+  OTHER
+}
+
+"The _Any scalar is used to pass representations of entities from external services into the root _entities field for execution. Validation of the _Any scalar is done by matching the __typename and @external fields defined in the schema."
+scalar _Any
+
+"The `DateTime` scalar type represents a date and time with time zone offset information."
+scalar DateTime
+  @specifiedBy(url: "https://scalars.graphql.org/chillicream/date-time.html")
+
+"Scalar representing a set of fields."
+scalar FieldSet
+
+"The `LocalDate` scalar type represents a date without time or time zone information."
+scalar LocalDate
+  @specifiedBy(url: "https://scalars.graphql.org/chillicream/local-date.html")
+
+"The `UUID` scalar type represents a Universally Unique Identifier (UUID) as defined by RFC 9562."
+scalar UUID
+  @specifiedBy(url: "https://scalars.graphql.org/chillicream/uuid.html")
+
+"The purpose of the `cost` directive is to define a `weight` for GraphQL types, fields, and arguments. Static analysis can use these weights when calculating the overall cost of a query or response."
+directive @cost(
+  "The `weight` argument defines what value to add to the overall cost for every appearance, or possible appearance, of a type, field, argument, etc."
+  weight: String!
+) on
+  | SCALAR
+  | OBJECT
+  | FIELD_DEFINITION
+  | ARGUMENT_DEFINITION
+  | ENUM
+  | INPUT_FIELD_DEFINITION
+
+"Used to indicate a combination of fields that can be used to uniquely identify and fetch an object or interface."
+directive @key(fields: FieldSet!, resolvable: Boolean = true) repeatable on
+  | OBJECT
+  | INTERFACE
+
+"Links definitions within the document to external schemas."
+directive @link(
+  "Gets imported specification url."
+  url: String!
+  "Gets optional list of imported element names."
+  import: [String!]
+) repeatable on SCHEMA

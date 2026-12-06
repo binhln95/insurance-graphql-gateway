@@ -4,13 +4,14 @@ ROVER_ENV     := APOLLO_ELV2_LICENSE=accept APOLLO_TELEMETRY_DISABLED=1
 ROUTER_IMAGE  := ghcr.io/apollographql/router:v2.19.1
 SUPERGRAPH    := supergraph/supergraph.graphql
 
-.PHONY: help compose sync check validate up down logs health
+.PHONY: help compose sync check validate up down logs health smoke-auth
 
 # Default introspection URL per subgraph (host ports from config/development.yaml)
 introspect-identity: URL ?= http://localhost:5007/graphql
+introspect-customer: URL ?= http://localhost:5001/graphql
 
 help: ## List targets
-	@grep -E '^[a-z%-]+:.*##' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-10s %s\n", $$1, $$2}'
+	@grep -E '^[a-z%-]+:.*##' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-12s %s\n", $$1, $$2}'
 
 compose: ## Compose the supergraph schema from config/$(ENV).yaml
 	$(ROVER_ENV) $(ROVER) supergraph compose --config config/$(ENV).yaml --output $(SUPERGRAPH)
@@ -18,13 +19,14 @@ compose: ## Compose the supergraph schema from config/$(ENV).yaml
 introspect-%: ## Snapshot a running subgraph's SDL, e.g. make introspect-identity URL=http://localhost:5007/graphql
 	$(ROVER_ENV) $(ROVER) subgraph introspect $(URL) --output subgraphs/$*.graphql
 
-sync: introspect-identity compose ## Re-snapshot every running subgraph and recompose (router hot-reloads)
+sync: introspect-identity introspect-customer compose ## Re-snapshot every running subgraph and recompose (router hot-reloads)
 
 check: compose ## Fail if the committed supergraph is out of date (for CI)
 	git diff --exit-code -- $(SUPERGRAPH)
 
 # Placeholder values so ${env.*} in router.yaml expands; only the shape is checked.
-VALIDATE_ENV  := -e IDENTITY_SUBGRAPH_URL=http://validate.local/graphql
+VALIDATE_ENV  := -e IDENTITY_SUBGRAPH_URL=http://validate.local/graphql \
+                 -e CUSTOMER_SUBGRAPH_URL=http://validate.local/graphql
 
 validate: ## Validate router/router.yaml against the router version in use
 	docker run --rm $(VALIDATE_ENV) -v $(CURDIR)/router:/cfg:ro $(ROUTER_IMAGE) config validate /cfg/router.yaml
@@ -40,3 +42,6 @@ logs: ## Follow router logs
 
 health: ## Query the router health check
 	curl -fsS http://localhost:8088/health && echo
+
+smoke-auth: ## End-to-end JWT check via the gateway (needs SMOKE_EMAIL, SMOKE_PASSWORD)
+	@./scripts/smoke-auth.sh

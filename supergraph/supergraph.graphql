@@ -20,18 +20,65 @@ directive @join__unionMember(graph: join__Graph!, member: String!) repeatable on
 
 directive @link(url: String, as: String, for: link__Purpose, import: [link__Import]) repeatable on SCHEMA
 
+input AddCustomerAddressInput
+  @join__type(graph: CUSTOMER)
+{
+  customerId: UUID!
+  address: AddressInput!
+  makePrimary: Boolean! = false
+}
+
+type Address
+  @join__type(graph: CUSTOMER)
+{
+  """ISO 3166-1 alpha-2 country code, e.g. SG."""
+  countryCode: String!
+
+  """State, province or region, where the country uses one."""
+  region: String
+  id: UUID!
+  type: AddressType!
+  line1: String!
+  line2: String
+  city: String!
+  postalCode: String
+  isPrimary: Boolean!
+}
+
+input AddressInput
+  @join__type(graph: CUSTOMER)
+{
+  type: AddressType!
+  line1: String!
+  line2: String
+  city: String!
+  region: String
+  postalCode: String
+  countryCode: String!
+}
+
+enum AddressType
+  @join__type(graph: CUSTOMER)
+{
+  RESIDENTIAL @join__enumValue(graph: CUSTOMER)
+  MAILING @join__enumValue(graph: CUSTOMER)
+  BILLING @join__enumValue(graph: CUSTOMER)
+  WORK @join__enumValue(graph: CUSTOMER)
+}
+
 """Defines when a policy shall be executed."""
 enum ApplyPolicy
+  @join__type(graph: CUSTOMER)
   @join__type(graph: IDENTITY)
 {
   """Before the resolver was executed."""
-  BEFORE_RESOLVER @join__enumValue(graph: IDENTITY)
+  BEFORE_RESOLVER @join__enumValue(graph: CUSTOMER) @join__enumValue(graph: IDENTITY)
 
   """After the resolver was executed."""
-  AFTER_RESOLVER @join__enumValue(graph: IDENTITY)
+  AFTER_RESOLVER @join__enumValue(graph: CUSTOMER) @join__enumValue(graph: IDENTITY)
 
   """The policy is applied in the validation step before the execution."""
-  VALIDATION @join__enumValue(graph: IDENTITY)
+  VALIDATION @join__enumValue(graph: CUSTOMER) @join__enumValue(graph: IDENTITY)
 }
 
 type AuthPayload
@@ -69,12 +116,64 @@ type CurrentUser
   permissions: [String!]!
 }
 
+type Customer
+  @join__type(graph: CUSTOMER, key: "id")
+{
+  """Owning tenant, from the Identity service."""
+  tenantId: UUID!
+
+  """First, middle and last name joined with spaces."""
+  fullName: String!
+
+  """The primary address comes first."""
+  addresses: [Address!]!
+  id: UUID!
+  firstName: String!
+  middleName: String
+  lastName: String!
+  dateOfBirth: LocalDate!
+  gender: Gender!
+  email: String!
+  phoneNumber: String
+  status: CustomerStatus!
+  deactivatedAt: DateTime
+  deactivationReason: String
+}
+
+type CustomerPage
+  @join__type(graph: CUSTOMER)
+{
+  """1-based page number."""
+  page: Int!
+  items: [Customer!]!
+  pageSize: Int!
+  totalCount: Int!
+  totalPages: Int!
+  hasNextPage: Boolean!
+  hasPreviousPage: Boolean!
+}
+
+enum CustomerStatus
+  @join__type(graph: CUSTOMER)
+{
+  ACTIVE @join__enumValue(graph: CUSTOMER)
+  DEACTIVATED @join__enumValue(graph: CUSTOMER)
+}
+
 """
 The `DateTime` scalar type represents a date and time with time zone offset information.
 """
 scalar DateTime
+  @join__type(graph: CUSTOMER)
   @join__type(graph: IDENTITY)
   @specifiedBy(url: "https://scalars.graphql.org/chillicream/date-time.html")
+
+input DeactivateCustomerInput
+  @join__type(graph: CUSTOMER)
+{
+  customerId: UUID!
+  reason: String!
+}
 
 input ForgotPasswordInput
   @join__type(graph: IDENTITY)
@@ -83,9 +182,19 @@ input ForgotPasswordInput
   email: String!
 }
 
+enum Gender
+  @join__type(graph: CUSTOMER)
+{
+  UNSPECIFIED @join__enumValue(graph: CUSTOMER)
+  MALE @join__enumValue(graph: CUSTOMER)
+  FEMALE @join__enumValue(graph: CUSTOMER)
+  OTHER @join__enumValue(graph: CUSTOMER)
+}
+
 scalar join__FieldSet
 
 enum join__Graph {
+  CUSTOMER @join__graph(name: "customer", url: "http://host.docker.internal:5001/graphql")
   IDENTITY @join__graph(name: "identity", url: "http://host.docker.internal:5007/graphql")
 }
 
@@ -103,6 +212,13 @@ enum link__Purpose {
   EXECUTION
 }
 
+"""
+The `LocalDate` scalar type represents a date without time or time zone information.
+"""
+scalar LocalDate
+  @join__type(graph: CUSTOMER)
+  @specifiedBy(url: "https://scalars.graphql.org/chillicream/local-date.html")
+
 input LoginInput
   @join__type(graph: IDENTITY)
 {
@@ -118,32 +234,65 @@ input LogoutInput
 }
 
 type Mutation
+  @join__type(graph: CUSTOMER)
   @join__type(graph: IDENTITY)
 {
-  register(input: RegisterInput!): RegisterPayload!
-  verifyEmail(input: VerifyEmailInput!): Boolean!
-  resendVerificationEmail(input: ResendVerificationEmailInput!): Boolean!
-  login(input: LoginInput!): AuthPayload!
-  refreshToken(input: RefreshTokenInput!): AuthPayload!
-  logout(input: LogoutInput!): Boolean!
-  logoutAll: Boolean!
-  forgotPassword(input: ForgotPasswordInput!): Boolean!
-  resetPassword(input: ResetPasswordInput!): Boolean!
-  changePassword(input: ChangePasswordInput!): Boolean!
+  registerCustomer(input: RegisterCustomerInput!): Customer! @join__field(graph: CUSTOMER)
+  updateCustomerPersonalDetails(input: UpdateCustomerPersonalDetailsInput!): Customer! @join__field(graph: CUSTOMER)
+  updateCustomerContactDetails(input: UpdateCustomerContactDetailsInput!): Customer! @join__field(graph: CUSTOMER)
+  addCustomerAddress(input: AddCustomerAddressInput!): Customer! @join__field(graph: CUSTOMER)
+  updateCustomerAddress(input: UpdateCustomerAddressInput!): Customer! @join__field(graph: CUSTOMER)
+  removeCustomerAddress(input: RemoveCustomerAddressInput!): Customer! @join__field(graph: CUSTOMER)
+  setPrimaryCustomerAddress(input: SetPrimaryCustomerAddressInput!): Customer! @join__field(graph: CUSTOMER)
+  deactivateCustomer(input: DeactivateCustomerInput!): Customer! @join__field(graph: CUSTOMER)
+  reactivateCustomer(input: ReactivateCustomerInput!): Customer! @join__field(graph: CUSTOMER)
+  register(input: RegisterInput!): RegisterPayload! @join__field(graph: IDENTITY)
+  verifyEmail(input: VerifyEmailInput!): Boolean! @join__field(graph: IDENTITY)
+  resendVerificationEmail(input: ResendVerificationEmailInput!): Boolean! @join__field(graph: IDENTITY)
+  login(input: LoginInput!): AuthPayload! @join__field(graph: IDENTITY)
+  refreshToken(input: RefreshTokenInput!): AuthPayload! @join__field(graph: IDENTITY)
+  logout(input: LogoutInput!): Boolean! @join__field(graph: IDENTITY)
+  logoutAll: Boolean! @join__field(graph: IDENTITY)
+  forgotPassword(input: ForgotPasswordInput!): Boolean! @join__field(graph: IDENTITY)
+  resetPassword(input: ResetPasswordInput!): Boolean! @join__field(graph: IDENTITY)
+  changePassword(input: ChangePasswordInput!): Boolean! @join__field(graph: IDENTITY)
 }
 
 type Query
+  @join__type(graph: CUSTOMER)
   @join__type(graph: IDENTITY)
 {
-  me: CurrentUser!
-  ping(message: String!): String!
-  serverTime: DateTime!
+  customer(id: UUID!): Customer @join__field(graph: CUSTOMER)
+  customers(name: String, email: String, status: CustomerStatus, page: Int! = 1, pageSize: Int! = 20): CustomerPage! @join__field(graph: CUSTOMER)
+  allCustomers(status: CustomerStatus): [Customer!]! @join__field(graph: CUSTOMER)
+  me: CurrentUser! @join__field(graph: IDENTITY)
+  ping(message: String!): String! @join__field(graph: IDENTITY)
+  serverTime: DateTime! @join__field(graph: IDENTITY)
+}
+
+input ReactivateCustomerInput
+  @join__type(graph: CUSTOMER)
+{
+  customerId: UUID!
 }
 
 input RefreshTokenInput
   @join__type(graph: IDENTITY)
 {
   refreshToken: String!
+}
+
+input RegisterCustomerInput
+  @join__type(graph: CUSTOMER)
+{
+  firstName: String!
+  middleName: String
+  lastName: String!
+  dateOfBirth: LocalDate!
+  gender: Gender!
+  email: String!
+  phoneNumber: String
+  address: AddressInput
 }
 
 input RegisterInput
@@ -162,6 +311,13 @@ type RegisterPayload
   emailVerificationRequired: Boolean!
 }
 
+input RemoveCustomerAddressInput
+  @join__type(graph: CUSTOMER)
+{
+  customerId: UUID!
+  addressId: UUID!
+}
+
 input ResendVerificationEmailInput
   @join__type(graph: IDENTITY)
 {
@@ -176,10 +332,45 @@ input ResetPasswordInput
   newPassword: String!
 }
 
+input SetPrimaryCustomerAddressInput
+  @join__type(graph: CUSTOMER)
+{
+  customerId: UUID!
+  addressId: UUID!
+}
+
+input UpdateCustomerAddressInput
+  @join__type(graph: CUSTOMER)
+{
+  customerId: UUID!
+  addressId: UUID!
+  address: AddressInput!
+}
+
+input UpdateCustomerContactDetailsInput
+  @join__type(graph: CUSTOMER)
+{
+  customerId: UUID!
+  email: String!
+  phoneNumber: String
+}
+
+input UpdateCustomerPersonalDetailsInput
+  @join__type(graph: CUSTOMER)
+{
+  customerId: UUID!
+  firstName: String!
+  middleName: String
+  lastName: String!
+  dateOfBirth: LocalDate!
+  gender: Gender!
+}
+
 """
 The `UUID` scalar type represents a Universally Unique Identifier (UUID) as defined by RFC 9562.
 """
 scalar UUID
+  @join__type(graph: CUSTOMER)
   @join__type(graph: IDENTITY)
   @specifiedBy(url: "https://scalars.graphql.org/chillicream/uuid.html")
 

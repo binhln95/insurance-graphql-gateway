@@ -20,6 +20,7 @@ supergraph:
 # silently routing to the wrong place.
 override_subgraph_url:
   identity: ${env.IDENTITY_SUBGRAPH_URL}
+  customer: ${env.CUSTOMER_SUBGRAPH_URL}
 
 # Liveness/readiness for Docker and the ALB target group.
 health_check:
@@ -33,14 +34,31 @@ homepage:
 sandbox:
   enabled: false
 
+# Browsers may send the bearer token and tracing headers from the frontend origin only.
 cors:
   allow_credentials: true
   policies:
     - origins:
         - ${env.FRONTEND_ORIGIN:-http://localhost:3000}
+      allow_headers:
+        - content-type
+        - authorization
+        - x-correlation-id
+        - accept-language
+        - apollo-require-preflight
+      expose_headers:
+        - x-correlation-id
+      max_age: 1h
 
-# The router forwards these headers to every subgraph. Each service validates
-# the bearer token itself; the gateway holds no business or authorization rules.
+# --- Authentication ---------------------------------------------------------
+# The router passes `Authorization: Bearer <jwt>` through untouched; it does not
+# validate it (the authentication plugin needs a GraphOS license, and the router
+# refuses to start with it). Each service validates the token itself:
+#   Authority = Identity's URL (never this gateway: it serves no /.well-known/*),
+#   RS256 signature via {Identity}/.well-known/jwks.json, iss, aud, exp,
+#   then permission + tenant_id claims per operation.
+# The token is masked in router logs by default (header masking).
+# -----------------------------------------------------------------------------
 headers:
   all:
     request:
@@ -79,10 +97,3 @@ telemetry:
         enabled: true
         listen: 0.0.0.0:9090
         path: /metrics
-
-# --- Next step: validate JWTs at the gateway once Identity exposes a JWKS ---
-# authentication:
-#   router:
-#     jwt:
-#       jwks:
-#         - url: ${env.IDENTITY_JWKS_URL:-http://host.docker.internal:5007/.well-known/jwks.json}

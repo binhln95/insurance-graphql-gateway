@@ -24,11 +24,13 @@ subgraphs:
     schema:
       file: ../subgraphs/identity.graphql
 
+  # insurance-customer-service (Hot Chocolate + Apollo Federation).
+  customer:
+    routing_url: http://host.docker.internal:5001/graphql
+    schema:
+      file: ../subgraphs/customer.graphql
+
   # Add each subgraph here once its service exposes GraphQL:
-  # customer:
-  #   routing_url: http://host.docker.internal:5001/graphql
-  #   schema:
-  #     file: ../subgraphs/customer.graphql
   # application:
   #   routing_url: http://host.docker.internal:5003/graphql
   #   schema:

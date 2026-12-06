@@ -1,6 +1,6 @@
 # Local GraphQL gateway.
 #
-#   make compose   # build supergraph/supergraph.graphql from config/development.yaml
+#   make sync      # snapshot running subgraphs + compose supergraph/supergraph.graphql
 #   make up        # start Apollo Router on http://localhost:4000/graphql
 #
 # Subgraph services run from their own repositories (dotnet run or their own
@@ -24,6 +24,7 @@ services:
       FRONTEND_ORIGIN: ${FRONTEND_ORIGIN:-http://localhost:3000}
       # Subgraph URLs (read by override_subgraph_url in router.yaml)
       IDENTITY_SUBGRAPH_URL: ${IDENTITY_SUBGRAPH_URL:-http://host.docker.internal:5007/graphql}
+      CUSTOMER_SUBGRAPH_URL: ${CUSTOMER_SUBGRAPH_URL:-http://host.docker.internal:5001/graphql}
     ports:
       - "4000:4000" # GraphQL endpoint + Sandbox (dev)
       - "8088:8088" # health check
