@@ -1,0 +1,24 @@
+name: Deploy
+
+# Deploys this service on its own: builds the image, renders deploy/service.yaml +
+# deploy/environments/dev.yaml into an ECS task definition, and updates this service's ECS service.
+# The steps live in insurance-platform-infrastructure (reusable workflow + scripts/deploy-service.sh).
+#
+# Setup (once): repository variable AWS_ACCOUNT_ID. The infrastructure stack for this service must be
+# deployed first: it creates the ECS service and the deploy role this workflow assumes.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write # GitHub OIDC -> AWS
+
+jobs:
+  deploy-dev:
+    uses: binhln95/insurance-platform-infrastructure/.github/workflows/deploy-service.yml@main
+    with:
+      environment: dev
+      aws-account-id: ${{ vars.AWS_ACCOUNT_ID }}
+      ref: ${{ github.sha }}

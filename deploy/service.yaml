@@ -1,0 +1,22 @@
+# Deployment descriptor of insurance-graphql-gateway (project metadata, not a CloudFormation template).
+#
+# insurance-platform-infrastructure/scripts/deploy-service.sh turns this file, with
+# environments/<env>.yaml merged over it, into an ECS task definition and deploys it to the ECS service
+# that the infrastructure created (stack Insurance-<env>-Gateway). Run by .github/workflows/deploy.yml.
+#
+# The image (see ../Dockerfile) carries router/router.yaml and supergraph/supergraph.graphql.
+service:
+  name: gateway
+  repository: insurance-graphql-gateway
+  healthCheckPath: /health # on port 8088, not published
+
+ecs:
+  service: gateway
+  ecrRepository: insurance/gateway
+
+container:
+  port: 4000 # supergraph.listen in router/router.yaml
+  memoryReservationMiB: 256
+  memoryLimitMiB: 512
+  environment:
+    APOLLO_TELEMETRY_DISABLED: "true"

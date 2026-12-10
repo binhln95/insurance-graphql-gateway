@@ -1,0 +1,25 @@
+# dev environment, merged over ../service.yaml.
+#
+#   Internet ──► http://<public-ip>:80 ──► gateway (Apollo Router, :4000)
+#                                             ├──► http://identity:8080/graphql
+#                                             └──► http://customer:8080/graphql
+#
+# The gateway is the only service published outside: hostPort 80 on the ECS instance (open in its security
+# group). Identity and Customer have no public port; the gateway reaches them by their ECS Service Connect
+# names. Each URL below fills override_subgraph_url in router/router.yaml, so the supergraph's routing_url
+# (host.docker.internal, for local runs) is never used here.
+#
+# Adding a subgraph: expose it in the infrastructure (Service Connect name), add it to
+# config/<env>.yaml + `make compose`, to override_subgraph_url in router/router.yaml, and here.
+region: ap-southeast-1
+
+ecs:
+  cluster: insurance-dev
+
+container:
+  hostPort: 80 # must equal gateway.publicPort in the infrastructure's config (the port its security group opens)
+  environment:
+    IDENTITY_SUBGRAPH_URL: http://identity:8080/graphql
+    CUSTOMER_SUBGRAPH_URL: http://customer:8080/graphql
+    # Browser origin allowed by CORS. Set it to the deployed frontend's URL once it exists.
+    FRONTEND_ORIGIN: http://localhost:3000
