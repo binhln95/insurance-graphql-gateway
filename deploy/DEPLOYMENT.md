@@ -7,6 +7,8 @@ That repository also performed this service's first deployment. This repository 
 **task definition** and deploys new versions **on its own**, without touching other services.
 
 ```
+Internet ──► https://<id>.execute-api.ap-southeast-1.amazonaws.com/graphql   (API Gateway, HTTPS)
+                 │ HTTP
 Internet ──► http://<elastic-ip>:80/graphql
                  │
              gateway  (Apollo Router :4000, host port 80)
@@ -87,8 +89,8 @@ aws logs tail /insurance/dev/gateway --since 10m
 ```
 
 ```bash
-IP=$(aws ssm get-parameter --name /insurance/dev/platform/public-ip --query Parameter.Value --output text)
-curl -s http://$IP/graphql -H 'content-type: application/json' -d '{"query":"{ __typename }"}'
+URL=$(aws ssm get-parameter --name /insurance/dev/platform/public-url --query Parameter.Value --output text)
+curl -s $URL/graphql -H 'content-type: application/json' -d '{"query":"{ __typename }"}'
 ```
 
 ## 6. Changing the deployment
@@ -122,7 +124,7 @@ infrastructure, not to this repository.
 ### Other notes
 
 - **Downtime on deploy**: the old and new router cannot both hold port 80 on one instance. ECS stops the old task first, so expect a few seconds of downtime per gateway deploy.
-- **No HTTPS** in dev. The gateway is plain HTTP on port 80.
+- **HTTPS** comes from an API Gateway HTTP API in front of port 80, owned by the infrastructure (`gateway.https`); its URL is SSM `/insurance/dev/platform/public-url`. Nothing in this repository changes for it. Through it: no streaming (subscriptions, `@defer`), at most 29 s per request, 10 MB payloads. Plain HTTP on port 80 still answers.
 - The router passes `Authorization` through and does not validate it. Each service validates tokens itself.
 
 ---
