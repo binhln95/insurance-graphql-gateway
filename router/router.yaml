@@ -11,7 +11,7 @@
 supergraph:
   listen: 0.0.0.0:4000
   path: /graphql
-  introspection: false
+  introspection: true
 
 # Where each subgraph lives at runtime. This overrides the routing_url baked into
 # the supergraph, so one supergraph artifact runs in every environment and only
@@ -32,7 +32,7 @@ homepage:
   enabled: false
 
 sandbox:
-  enabled: false
+  enabled: true
 
 # Browsers may send the bearer token and tracing headers from the frontend origin only.
 cors:
