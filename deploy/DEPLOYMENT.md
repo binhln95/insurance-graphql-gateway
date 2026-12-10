@@ -20,7 +20,8 @@ Internet ──► http://<elastic-ip>:80/graphql
 |---|---|
 | `deploy/service.yaml` | Settings that are the same in every environment: name, port, memory, entry point |
 | `deploy/environments/dev.yaml` | Settings for `dev`, deep-merged over `service.yaml`: region, cluster, environment variables, secrets |
-| `.github/workflows/deploy.yml` | Calls the platform's reusable workflow `deploy-service.yml` |
+| `.github/workflows/ci.yml` | Checks supergraph, router config and image; gate for Deploy |
+| `.github/workflows/deploy.yml` | Runs after CI succeeds on `main`; calls the platform's reusable workflow `deploy-service.yml` |
 | `Dockerfile`, `.dockerignore` | Deployable image: Apollo Router with `router/router.yaml` and `supergraph/supergraph.graphql` built in |
 
 On a deploy, the platform's `scripts/deploy-service.sh`:
@@ -63,7 +64,7 @@ curl -fsS http://localhost:8088/health
 
 ## 4. Deploy
 
-**Automatically:** every push to `main` runs **Deploy**. This repository has no CI workflow; add `make check` (supergraph up to date) and `make validate` (router config) as a CI gate when you have one.
+**Automatically:** every push to `main` runs **CI** (`.github/workflows/ci.yml`): `make check` (supergraph up to date), `make validate` (router config), and an image build with a `/health` smoke test. When CI succeeds, **Deploy** runs on exactly the commit CI checked. Pull requests run CI only.
 
 **By hand from GitHub:** Actions → **Deploy** → Run workflow (on `main`).
 

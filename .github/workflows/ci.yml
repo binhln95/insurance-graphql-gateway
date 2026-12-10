@@ -1,0 +1,70 @@
+name: CI
+
+# Gate for Deploy (see deploy.yml): on main, Deploy runs only after this workflow succeeds.
+#   - supergraph/supergraph.graphql is up to date with config/ + subgraphs/ (make check)
+#   - router/router.yaml is valid for the router version in use (make validate)
+#   - the deployable image builds and the router starts healthy with it
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+# A newer push to the same branch or PR cancels the run still in progress.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  supergraph:
+    name: Supergraph up to date
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      # Composes config/development.yaml and fails if the committed supergraph differs.
+      - name: make check
+        run: make check
+
+  router-config:
+    name: Router config valid
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: make validate
+        run: make validate
+
+  image:
+    name: Image builds and starts
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build image
+        run: docker build -t gateway-ci .
+
+      # Subgraphs are not running here: the router must still start and report healthy.
+      - name: Smoke test
+        run: |
+          docker run -d --name gateway-ci -p 8088:8088 \
+            -e IDENTITY_SUBGRAPH_URL=http://localhost:5007/graphql \
+            -e CUSTOMER_SUBGRAPH_URL=http://localhost:5001/graphql \
+            gateway-ci
+          for i in $(seq 1 30); do
+            if curl -fsS http://localhost:8088/health; then echo; exit 0; fi
+            sleep 1
+          done
+          docker logs gateway-ci
+          exit 1
