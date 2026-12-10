@@ -2,7 +2,7 @@
 #
 # insurance-platform-infrastructure/scripts/deploy-service.sh turns this file, with
 # environments/<env>.yaml merged over it, into an ECS task definition and deploys it to the ECS service
-# that the infrastructure created (stack Insurance-<env>-Gateway). Run by .github/workflows/deploy.yml.
+# that the infrastructure created (stack Insurance-<env>-Gateway). Run by .github/workflows/ci.yml.
 #
 # The image (see ../Dockerfile) carries router/router.yaml and supergraph/supergraph.graphql.
 service:

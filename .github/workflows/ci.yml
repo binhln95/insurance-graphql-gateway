@@ -1,9 +1,15 @@
-name: CI
+name: CI/CD
 
-# Gate for Deploy (see deploy.yml): on main, Deploy runs only after this workflow succeeds.
+# Checks every push and pull request; on main, deploys to dev once every check passes.
 #   - supergraph/supergraph.graphql is up to date with config/ + subgraphs/ (make check)
 #   - router/router.yaml is valid for the router version in use (make validate)
 #   - the deployable image builds and the router starts healthy with it
+#   - deploy (main only): builds the image, renders deploy/service.yaml + deploy/environments/dev.yaml into
+#     an ECS task definition, and updates this service's ECS service. The steps live in
+#     insurance-platform-infrastructure (reusable workflow + scripts/deploy-service.sh).
+#
+# The infrastructure stack for this service (Insurance-dev-Gateway) must be deployed first: it creates the
+# ECS service and the deploy role assumed here, which only trusts this repository's main branch.
 on:
   push:
     branches: [main]
@@ -11,10 +17,11 @@ on:
     branches: [main]
   workflow_dispatch:
 
-# A newer push to the same branch or PR cancels the run still in progress.
+# A newer push to a pull request cancels its run still in progress. On main, runs queue instead, so a
+# deployment is never cut off halfway.
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -68,3 +75,17 @@ jobs:
           done
           docker logs gateway-ci
           exit 1
+
+  deploy-dev:
+    name: Deploy to dev
+    needs: [supergraph, router-config, image]
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    permissions:
+      contents: read
+      id-token: write # GitHub OIDC -> AWS
+    uses: binhln95/insurance-platform-infrastructure/.github/workflows/deploy-service.yml@main
+    with:
+      environment: dev
+      # Repository variable AWS_ACCOUNT_ID overrides the dev account (also in the infrastructure's dev config).
+      aws-account-id: ${{ vars.AWS_ACCOUNT_ID || '925126087404' }}
+      ref: ${{ github.sha }}

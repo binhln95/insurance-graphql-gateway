@@ -20,8 +20,7 @@ Internet ──► http://<elastic-ip>:80/graphql
 |---|---|
 | `deploy/service.yaml` | Settings that are the same in every environment: name, port, memory, entry point |
 | `deploy/environments/dev.yaml` | Settings for `dev`, deep-merged over `service.yaml`: region, cluster, environment variables, secrets |
-| `.github/workflows/ci.yml` | Checks supergraph, router config and image; gate for Deploy |
-| `.github/workflows/deploy.yml` | Runs after CI succeeds on `main`; calls the platform's reusable workflow `deploy-service.yml` |
+| `.github/workflows/ci.yml` | **CI/CD**: checks supergraph, router config and image; on `main`, then deploys by calling the platform's reusable workflow `deploy-service.yml` |
 | `Dockerfile`, `.dockerignore` | Deployable image: Apollo Router with `router/router.yaml` and `supergraph/supergraph.graphql` built in |
 
 On a deploy, the platform's `scripts/deploy-service.sh`:
@@ -43,7 +42,7 @@ to the previous version.
 - The infrastructure is deployed, including the stack `Insurance-dev-Gateway`. That stack created this
   service's ECS service, roles, log group, and the deploy role `insurance-dev-deploy-gateway`.
 - Identity and Customer are deployed from their repositories. The router starts without them, but every request fails until they are up.
-- Repository variable `AWS_ACCOUNT_ID` (Settings → Secrets and variables → Actions → Variables).
+- Optional: repository variable `AWS_ACCOUNT_ID` (Settings → Secrets and variables → Actions → Variables). Without it the workflow uses the dev account `925126087404`.
 
 ## 3. Set up
 
@@ -64,9 +63,9 @@ curl -fsS http://localhost:8088/health
 
 ## 4. Deploy
 
-**Automatically:** every push to `main` runs **CI** (`.github/workflows/ci.yml`): `make check` (supergraph up to date), `make validate` (router config), and an image build with a `/health` smoke test. When CI succeeds, **Deploy** runs on exactly the commit CI checked. Pull requests run CI only.
+**Automatically:** every push to `main` runs **CI/CD** (`.github/workflows/ci.yml`): `make check` (supergraph up to date), `make validate` (router config), and an image build with a `/health` smoke test. When all three pass, job **Deploy to dev** deploys that commit. Pull requests run the checks only.
 
-**By hand from GitHub:** Actions → **Deploy** → Run workflow (on `main`).
+**By hand from GitHub:** Actions → **CI/CD** → Run workflow (on `main`). A failed deploy can be retried with *Re-run failed jobs*, without running the checks again.
 
 **From a workstation** (needs Docker running, `jq`, and `yq` v4). Check out
 `insurance-platform-infrastructure` next to this repository, then run:
@@ -170,7 +169,7 @@ CMD ["--config", "/dist/config/router.yaml", "--supergraph", "/dist/schema/super
 #
 # insurance-platform-infrastructure/scripts/deploy-service.sh turns this file, with
 # environments/<env>.yaml merged over it, into an ECS task definition and deploys it to the ECS service
-# that the infrastructure created (stack Insurance-<env>-Gateway). Run by .github/workflows/deploy.yml.
+# that the infrastructure created (stack Insurance-<env>-Gateway). Run by .github/workflows/ci.yml.
 #
 # The image (see ../Dockerfile) carries router/router.yaml and supergraph/supergraph.graphql.
 service:
@@ -220,31 +219,6 @@ container:
     FRONTEND_ORIGIN: http://localhost:3000
 ```
 
-### `.github/workflows/deploy.yml`
+### `.github/workflows/ci.yml`
 
-```yaml
-name: Deploy
-
-# Deploys this service on its own: builds the image, renders deploy/service.yaml +
-# deploy/environments/dev.yaml into an ECS task definition, and updates this service's ECS service.
-# The steps live in insurance-platform-infrastructure (reusable workflow + scripts/deploy-service.sh).
-#
-# Setup (once): repository variable AWS_ACCOUNT_ID. The infrastructure stack for this service must be
-# deployed first: it creates the ECS service and the deploy role this workflow assumes.
-on:
-  push:
-    branches: [main]
-  workflow_dispatch:
-
-permissions:
-  contents: read
-  id-token: write # GitHub OIDC -> AWS
-
-jobs:
-  deploy-dev:
-    uses: binhln95/insurance-platform-infrastructure/.github/workflows/deploy-service.yml@main
-    with:
-      environment: dev
-      aws-account-id: ${{ vars.AWS_ACCOUNT_ID }}
-      ref: ${{ github.sha }}
-```
+See the file itself: jobs `supergraph`, `router-config` and `image` check every push and pull request; job `deploy-dev` runs on `main` once they pass and calls the platform's reusable workflow `deploy-service.yml`.
