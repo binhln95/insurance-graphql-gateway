@@ -20,12 +20,75 @@ directive @join__unionMember(graph: join__Graph!, member: String!) repeatable on
 
 directive @link(url: String, as: String, for: link__Purpose, import: [link__Import]) repeatable on SCHEMA
 
+input ActivateCustomerInput
+  @join__type(graph: CUSTOMER)
+{
+  customerId: UUID!
+}
+
+input AddBenefitInput
+  @join__type(graph: PRODUCT)
+{
+  versionId: UUID!
+  planId: UUID!
+  coverageId: UUID!
+  code: String!
+  name: String!
+  description: String
+  limit: BenefitLimitInput!
+}
+
+input AddCoverageInput
+  @join__type(graph: PRODUCT)
+{
+  versionId: UUID!
+  planId: UUID!
+  code: String!
+  terms: CoverageTermsInput!
+}
+
 input AddCustomerAddressInput
   @join__type(graph: CUSTOMER)
 {
   customerId: UUID!
   address: AddressInput!
   makePrimary: Boolean! = false
+}
+
+input AddCustomerContactInput
+  @join__type(graph: CUSTOMER)
+{
+  customerId: UUID!
+  contact: ContactInput!
+  makePrimary: Boolean! = false
+}
+
+input AddCustomerIdentificationInput
+  @join__type(graph: CUSTOMER)
+{
+  customerId: UUID!
+  identification: IdentificationInput!
+}
+
+input AddEligibilityRuleInput
+  @join__type(graph: PRODUCT)
+{
+  versionId: UUID!
+  planId: UUID
+  type: EligibilityRuleType!
+  minAge: Int
+  maxAge: Int
+  countries: [String!]
+}
+
+input AddPlanInput
+  @join__type(graph: PRODUCT)
+{
+  versionId: UUID!
+  code: String!
+  name: String!
+  description: String
+  annualLimit: Decimal
 }
 
 type Address
@@ -62,23 +125,65 @@ enum AddressType
 {
   RESIDENTIAL @join__enumValue(graph: CUSTOMER)
   MAILING @join__enumValue(graph: CUSTOMER)
+  REGISTERED @join__enumValue(graph: CUSTOMER)
   BILLING @join__enumValue(graph: CUSTOMER)
   WORK @join__enumValue(graph: CUSTOMER)
+  OTHER @join__enumValue(graph: CUSTOMER)
 }
 
 """Defines when a policy shall be executed."""
 enum ApplyPolicy
   @join__type(graph: CUSTOMER)
   @join__type(graph: IDENTITY)
+  @join__type(graph: PRODUCT)
 {
   """Before the resolver was executed."""
-  BEFORE_RESOLVER @join__enumValue(graph: CUSTOMER) @join__enumValue(graph: IDENTITY)
+  BEFORE_RESOLVER @join__enumValue(graph: CUSTOMER) @join__enumValue(graph: IDENTITY) @join__enumValue(graph: PRODUCT)
 
   """After the resolver was executed."""
-  AFTER_RESOLVER @join__enumValue(graph: CUSTOMER) @join__enumValue(graph: IDENTITY)
+  AFTER_RESOLVER @join__enumValue(graph: CUSTOMER) @join__enumValue(graph: IDENTITY) @join__enumValue(graph: PRODUCT)
 
   """The policy is applied in the validation step before the execution."""
-  VALIDATION @join__enumValue(graph: CUSTOMER) @join__enumValue(graph: IDENTITY)
+  VALIDATION @join__enumValue(graph: CUSTOMER) @join__enumValue(graph: IDENTITY) @join__enumValue(graph: PRODUCT)
+}
+
+input ApproveProductVersionInput
+  @join__type(graph: PRODUCT)
+{
+  versionId: UUID!
+  comment: String
+}
+
+type AuditRecord
+  @join__type(graph: CUSTOMER)
+{
+  """The event type, e.g. CustomerDeactivated."""
+  action: String!
+
+  """Identity user id of whoever made the change."""
+  actorId: String
+
+  """Names of the changed fields (values are not recorded)."""
+  changedFields: [String!]!
+
+  """The event's data as JSON: ids, types, change kind."""
+  details: String!
+  id: UUID!
+  customerId: UUID!
+  reason: String
+  occurredAt: DateTime!
+}
+
+type AuditRecordPage
+  @join__type(graph: CUSTOMER)
+{
+  items: [AuditRecord!]!
+  page: Int!
+  pageSize: Int!
+  totalCount: Int!
+  totalPages: Int!
+  hasNextPage: Boolean!
+  hasPreviousPage: Boolean!
 }
 
 type AuthPayload
@@ -92,11 +197,175 @@ type AuthPayload
   tokenType: String!
 }
 
+type Benefit
+  @join__type(graph: PRODUCT)
+{
+  id: UUID!
+  code: String!
+  name: String!
+  description: String
+  limit: BenefitLimit!
+}
+
+type BenefitLimit
+  @join__type(graph: PRODUCT)
+{
+  type: BenefitLimitType!
+  value: Decimal!
+  period: LimitPeriod!
+}
+
+input BenefitLimitInput
+  @join__type(graph: PRODUCT)
+{
+  type: BenefitLimitType!
+  value: Decimal!
+  period: LimitPeriod!
+}
+
+enum BenefitLimitType
+  @join__type(graph: PRODUCT)
+{
+  AMOUNT @join__enumValue(graph: PRODUCT)
+  COUNT @join__enumValue(graph: PRODUCT)
+  DAYS @join__enumValue(graph: PRODUCT)
+}
+
+input BenefitRefInput
+  @join__type(graph: PRODUCT)
+{
+  versionId: UUID!
+  planId: UUID!
+  coverageId: UUID!
+  benefitId: UUID!
+}
+
 input ChangePasswordInput
   @join__type(graph: IDENTITY)
 {
   currentPassword: String!
   newPassword: String!
+}
+
+input CheckEligibilityInput
+  @join__type(graph: PRODUCT)
+{
+  versionId: UUID!
+  planId: UUID!
+  dateOfBirth: LocalDate
+  countryOfResidence: String
+  asOf: LocalDate
+}
+
+type Contact
+  @join__type(graph: CUSTOMER)
+{
+  """Lower-case email, or phone number in E.164 form (+6561234567)."""
+  value: String!
+
+  """At most one contact of each type is primary."""
+  isPrimary: Boolean!
+  id: UUID!
+  type: ContactType!
+}
+
+input ContactInput
+  @join__type(graph: CUSTOMER)
+{
+  type: ContactType!
+  value: String!
+}
+
+enum ContactType
+  @join__type(graph: CUSTOMER)
+{
+  EMAIL @join__enumValue(graph: CUSTOMER)
+  PHONE @join__enumValue(graph: CUSTOMER)
+}
+
+type CorporateProfile
+  @join__type(graph: CUSTOMER)
+{
+  """Business registration number, upper-case without spaces or dashes."""
+  registrationNumber: String!
+
+  """ISO 3166-1 alpha-2 country code, e.g. SG."""
+  registrationCountry: String!
+  legalName: String!
+  tradingName: String
+  taxIdentificationNumber: String
+  incorporationDate: LocalDate
+}
+
+type Coverage
+  @join__type(graph: PRODUCT)
+{
+  """The customer may leave this coverage out."""
+  isOptional: Boolean!
+
+  """Borne by the insured per claim, in the version's currency."""
+  deductibleAmount: Decimal
+
+  """Share of each claim borne by the insured, in percent."""
+  coPaymentPercentage: Decimal
+  id: UUID!
+  code: String!
+  name: String!
+  description: String
+  waitingPeriodDays: Int
+  exclusions: [String!]!
+  benefits: [Benefit!]!
+}
+
+input CoverageRefInput
+  @join__type(graph: PRODUCT)
+{
+  versionId: UUID!
+  planId: UUID!
+  coverageId: UUID!
+}
+
+input CoverageTermsInput
+  @join__type(graph: PRODUCT)
+{
+  name: String!
+  description: String
+  isOptional: Boolean!
+  waitingPeriodDays: Int
+  deductibleAmount: Decimal
+  coPaymentPercentage: Decimal
+  exclusions: [String!]
+}
+
+input CreateProductInput
+  @join__type(graph: PRODUCT)
+{
+  code: String!
+  name: String!
+  description: String
+  lineOfBusiness: LineOfBusiness!
+  targetMarket: String
+  issuingInsurer: String
+  currency: String!
+  effectiveFrom: LocalDate
+  effectiveTo: LocalDate
+  distributionChannels: [DistributionChannel!]
+  changeNotes: String
+}
+
+type CreateProductPayload
+  @join__type(graph: PRODUCT)
+{
+  product: Product!
+  version: ProductVersion!
+}
+
+input CreateProductVersionInput
+  @join__type(graph: PRODUCT)
+{
+  productId: UUID!
+  basedOnVersionId: UUID
+  changeNotes: String
 }
 
 type CurrentUser
@@ -122,22 +391,53 @@ type Customer
   """Owning tenant, from the Identity service."""
   tenantId: UUID!
 
-  """First, middle and last name joined with spaces."""
-  fullName: String!
+  """Human-readable reference, unique in the tenant, e.g. CUS-00000042."""
+  customerNumber: String!
+
+  """Full name of an individual, legal name of a corporate customer."""
+  displayName: String!
+
+  """Set for INDIVIDUAL customers, null for CORPORATE."""
+  individual: IndividualProfile
+
+  """Set for CORPORATE customers, null for INDIVIDUAL."""
+  corporate: CorporateProfile
+
+  """Emails first, then phones; the primary of each type first."""
+  contacts: [Contact!]!
 
   """The primary address comes first."""
   addresses: [Address!]!
-  id: UUID!
-  firstName: String!
-  middleName: String
-  lastName: String!
-  dateOfBirth: LocalDate!
-  gender: Gender!
-  email: String!
-  phoneNumber: String
+
+  """
+  Only ACTIVE customers may be used by processes that require an active customer.
+  """
   status: CustomerStatus!
+
+  """Who changed what, when and why, newest first. Requires audit:read."""
+  auditTrail(page: Int! = 1, pageSize: Int! = 50): AuditRecordPage!
+  id: UUID!
+  type: CustomerType!
+  primaryEmail: String
+  primaryPhone: String
+  identifications: [Identification!]!
+  activatedAt: DateTime
   deactivatedAt: DateTime
   deactivationReason: String
+}
+
+input CustomerAddressRefInput
+  @join__type(graph: CUSTOMER)
+{
+  customerId: UUID!
+  addressId: UUID!
+}
+
+input CustomerContactRefInput
+  @join__type(graph: CUSTOMER)
+{
+  customerId: UUID!
+  contactId: UUID!
 }
 
 type CustomerPage
@@ -156,8 +456,16 @@ type CustomerPage
 enum CustomerStatus
   @join__type(graph: CUSTOMER)
 {
+  REGISTERED @join__enumValue(graph: CUSTOMER)
   ACTIVE @join__enumValue(graph: CUSTOMER)
-  DEACTIVATED @join__enumValue(graph: CUSTOMER)
+  INACTIVE @join__enumValue(graph: CUSTOMER)
+}
+
+enum CustomerType
+  @join__type(graph: CUSTOMER)
+{
+  INDIVIDUAL @join__enumValue(graph: CUSTOMER)
+  CORPORATE @join__enumValue(graph: CUSTOMER)
 }
 
 """
@@ -166,6 +474,7 @@ The `DateTime` scalar type represents a date and time with time zone offset info
 scalar DateTime
   @join__type(graph: CUSTOMER)
   @join__type(graph: IDENTITY)
+  @join__type(graph: PRODUCT)
   @specifiedBy(url: "https://scalars.graphql.org/chillicream/date-time.html")
 
 input DeactivateCustomerInput
@@ -173,6 +482,90 @@ input DeactivateCustomerInput
 {
   customerId: UUID!
   reason: String!
+}
+
+"""
+The `Decimal` scalar type represents a decimal floating-point number with high precision.
+"""
+scalar Decimal
+  @join__type(graph: PRODUCT)
+  @specifiedBy(url: "https://scalars.graphql.org/chillicream/decimal.html")
+
+enum DistributionChannel
+  @join__type(graph: PRODUCT)
+{
+  DIRECT @join__enumValue(graph: PRODUCT)
+  ONLINE @join__enumValue(graph: PRODUCT)
+  AGENT @join__enumValue(graph: PRODUCT)
+  BROKER @join__enumValue(graph: PRODUCT)
+  BANCASSURANCE @join__enumValue(graph: PRODUCT)
+  PARTNER @join__enumValue(graph: PRODUCT)
+}
+
+type DuplicateMatch
+  @join__type(graph: CUSTOMER)
+{
+  """
+  Same identification or registration number: the registration cannot go ahead.
+  """
+  isDefinite: Boolean!
+  customerId: UUID!
+  customerNumber: String!
+  type: CustomerType!
+  status: CustomerStatus!
+  reasons: [DuplicateReason!]!
+}
+
+enum DuplicateReason
+  @join__type(graph: CUSTOMER)
+{
+  SAME_IDENTIFICATION @join__enumValue(graph: CUSTOMER)
+  SAME_REGISTRATION_NUMBER @join__enumValue(graph: CUSTOMER)
+  SAME_TAX_IDENTIFICATION_NUMBER @join__enumValue(graph: CUSTOMER)
+  SAME_NAME_AND_DATE_OF_BIRTH @join__enumValue(graph: CUSTOMER)
+  SAME_LEGAL_NAME @join__enumValue(graph: CUSTOMER)
+  SAME_EMAIL @join__enumValue(graph: CUSTOMER)
+  SAME_PHONE @join__enumValue(graph: CUSTOMER)
+}
+
+type EligibilityFailure
+  @join__type(graph: PRODUCT)
+{
+  ruleId: UUID!
+  ruleType: EligibilityRuleType!
+  message: String!
+}
+
+type EligibilityResult
+  @join__type(graph: PRODUCT)
+{
+  isEligible: Boolean!
+  failures: [EligibilityFailure!]!
+}
+
+type EligibilityRule
+  @join__type(graph: PRODUCT)
+{
+  id: UUID!
+  planId: UUID
+  type: EligibilityRuleType!
+  minAge: Int
+  maxAge: Int
+  countries: [String!]!
+}
+
+input EligibilityRuleRefInput
+  @join__type(graph: PRODUCT)
+{
+  versionId: UUID!
+  ruleId: UUID!
+}
+
+enum EligibilityRuleType
+  @join__type(graph: PRODUCT)
+{
+  ENTRY_AGE @join__enumValue(graph: PRODUCT)
+  RESIDENCE_COUNTRY @join__enumValue(graph: PRODUCT)
 }
 
 input ForgotPasswordInput
@@ -191,11 +584,85 @@ enum Gender
   OTHER @join__enumValue(graph: CUSTOMER)
 }
 
+type Identification
+  @join__type(graph: CUSTOMER)
+{
+  """Full number. Requires customer:read_sensitive."""
+  number: String!
+
+  """The number with all but the last four characters hidden."""
+  maskedNumber: String!
+
+  """ISO 3166-1 alpha-2 country code, e.g. SG."""
+  issuingCountry: String!
+  id: UUID!
+  type: IdentificationType!
+  expiryDate: LocalDate
+}
+
+input IdentificationInput
+  @join__type(graph: CUSTOMER)
+{
+  type: IdentificationType!
+  number: String!
+  issuingCountry: String!
+  expiryDate: LocalDate
+}
+
+enum IdentificationType
+  @join__type(graph: CUSTOMER)
+{
+  NATIONAL_ID @join__enumValue(graph: CUSTOMER)
+  PASSPORT @join__enumValue(graph: CUSTOMER)
+  DRIVING_LICENCE @join__enumValue(graph: CUSTOMER)
+  RESIDENCE_PERMIT @join__enumValue(graph: CUSTOMER)
+  OTHER @join__enumValue(graph: CUSTOMER)
+}
+
+type IndividualProfile
+  @join__type(graph: CUSTOMER)
+{
+  """First, middle and last name joined with spaces."""
+  fullName: String!
+
+  """ISO 3166-1 alpha-2 country code, e.g. SG."""
+  nationality: String
+  firstName: String!
+  middleName: String
+  lastName: String!
+  dateOfBirth: LocalDate!
+  gender: Gender!
+}
+
 scalar join__FieldSet
 
 enum join__Graph {
   CUSTOMER @join__graph(name: "customer", url: "http://host.docker.internal:5001/graphql")
   IDENTITY @join__graph(name: "identity", url: "http://host.docker.internal:5007/graphql")
+  PRODUCT @join__graph(name: "product", url: "http://host.docker.internal:5002/graphql")
+}
+
+enum LimitPeriod
+  @join__type(graph: PRODUCT)
+{
+  PER_DAY @join__enumValue(graph: PRODUCT)
+  PER_VISIT @join__enumValue(graph: PRODUCT)
+  PER_EVENT @join__enumValue(graph: PRODUCT)
+  PER_YEAR @join__enumValue(graph: PRODUCT)
+  PER_POLICY_TERM @join__enumValue(graph: PRODUCT)
+  LIFETIME @join__enumValue(graph: PRODUCT)
+}
+
+enum LineOfBusiness
+  @join__type(graph: PRODUCT)
+{
+  HEALTH @join__enumValue(graph: PRODUCT)
+  LIFE @join__enumValue(graph: PRODUCT)
+  MOTOR @join__enumValue(graph: PRODUCT)
+  TRAVEL @join__enumValue(graph: PRODUCT)
+  PROPERTY @join__enumValue(graph: PRODUCT)
+  PERSONAL_ACCIDENT @join__enumValue(graph: PRODUCT)
+  OTHER @join__enumValue(graph: PRODUCT)
 }
 
 scalar link__Import
@@ -217,6 +684,7 @@ The `LocalDate` scalar type represents a date without time or time zone informat
 """
 scalar LocalDate
   @join__type(graph: CUSTOMER)
+  @join__type(graph: PRODUCT)
   @specifiedBy(url: "https://scalars.graphql.org/chillicream/local-date.html")
 
 input LoginInput
@@ -236,16 +704,26 @@ input LogoutInput
 type Mutation
   @join__type(graph: CUSTOMER)
   @join__type(graph: IDENTITY)
+  @join__type(graph: PRODUCT)
 {
-  registerCustomer(input: RegisterCustomerInput!): Customer! @join__field(graph: CUSTOMER)
-  updateCustomerPersonalDetails(input: UpdateCustomerPersonalDetailsInput!): Customer! @join__field(graph: CUSTOMER)
-  updateCustomerContactDetails(input: UpdateCustomerContactDetailsInput!): Customer! @join__field(graph: CUSTOMER)
-  addCustomerAddress(input: AddCustomerAddressInput!): Customer! @join__field(graph: CUSTOMER)
-  updateCustomerAddress(input: UpdateCustomerAddressInput!): Customer! @join__field(graph: CUSTOMER)
-  removeCustomerAddress(input: RemoveCustomerAddressInput!): Customer! @join__field(graph: CUSTOMER)
-  setPrimaryCustomerAddress(input: SetPrimaryCustomerAddressInput!): Customer! @join__field(graph: CUSTOMER)
+  registerIndividualCustomer(input: RegisterIndividualCustomerInput!): Customer! @join__field(graph: CUSTOMER)
+  registerCorporateCustomer(input: RegisterCorporateCustomerInput!): Customer! @join__field(graph: CUSTOMER)
+  updateIndividualProfile(input: UpdateIndividualProfileInput!): Customer! @join__field(graph: CUSTOMER)
+  updateCorporateProfile(input: UpdateCorporateProfileInput!): Customer! @join__field(graph: CUSTOMER)
+  activateCustomer(input: ActivateCustomerInput!): Customer! @join__field(graph: CUSTOMER)
   deactivateCustomer(input: DeactivateCustomerInput!): Customer! @join__field(graph: CUSTOMER)
   reactivateCustomer(input: ReactivateCustomerInput!): Customer! @join__field(graph: CUSTOMER)
+  addCustomerContact(input: AddCustomerContactInput!): Customer! @join__field(graph: CUSTOMER)
+  updateCustomerContact(input: UpdateCustomerContactInput!): Customer! @join__field(graph: CUSTOMER)
+  removeCustomerContact(input: CustomerContactRefInput!): Customer! @join__field(graph: CUSTOMER)
+  setPrimaryCustomerContact(input: CustomerContactRefInput!): Customer! @join__field(graph: CUSTOMER)
+  addCustomerAddress(input: AddCustomerAddressInput!): Customer! @join__field(graph: CUSTOMER)
+  updateCustomerAddress(input: UpdateCustomerAddressInput!): Customer! @join__field(graph: CUSTOMER)
+  removeCustomerAddress(input: CustomerAddressRefInput!): Customer! @join__field(graph: CUSTOMER)
+  setPrimaryCustomerAddress(input: CustomerAddressRefInput!): Customer! @join__field(graph: CUSTOMER)
+  addCustomerIdentification(input: AddCustomerIdentificationInput!): Customer! @join__field(graph: CUSTOMER)
+  updateCustomerIdentification(input: UpdateCustomerIdentificationInput!): Customer! @join__field(graph: CUSTOMER)
+  removeCustomerIdentification(input: RemoveCustomerIdentificationInput!): Customer! @join__field(graph: CUSTOMER)
   register(input: RegisterInput!): RegisterPayload! @join__field(graph: IDENTITY)
   verifyEmail(input: VerifyEmailInput!): Boolean! @join__field(graph: IDENTITY)
   resendVerificationEmail(input: ResendVerificationEmailInput!): Boolean! @join__field(graph: IDENTITY)
@@ -256,24 +734,266 @@ type Mutation
   forgotPassword(input: ForgotPasswordInput!): Boolean! @join__field(graph: IDENTITY)
   resetPassword(input: ResetPasswordInput!): Boolean! @join__field(graph: IDENTITY)
   changePassword(input: ChangePasswordInput!): Boolean! @join__field(graph: IDENTITY)
+  createProduct(input: CreateProductInput!): CreateProductPayload! @join__field(graph: PRODUCT)
+  updateProductDetails(input: UpdateProductDetailsInput!): Product! @join__field(graph: PRODUCT)
+  createProductVersion(input: CreateProductVersionInput!): ProductVersion! @join__field(graph: PRODUCT)
+  updateProductVersionTerms(input: UpdateProductVersionTermsInput!): ProductVersion! @join__field(graph: PRODUCT)
+  addPlan(input: AddPlanInput!): ProductVersion! @join__field(graph: PRODUCT)
+  updatePlan(input: UpdatePlanInput!): ProductVersion! @join__field(graph: PRODUCT)
+  removePlan(input: PlanRefInput!): ProductVersion! @join__field(graph: PRODUCT)
+  setPlanPremium(input: SetPlanPremiumInput!): ProductVersion! @join__field(graph: PRODUCT)
+  addCoverage(input: AddCoverageInput!): ProductVersion! @join__field(graph: PRODUCT)
+  updateCoverage(input: UpdateCoverageInput!): ProductVersion! @join__field(graph: PRODUCT)
+  removeCoverage(input: CoverageRefInput!): ProductVersion! @join__field(graph: PRODUCT)
+  addBenefit(input: AddBenefitInput!): ProductVersion! @join__field(graph: PRODUCT)
+  updateBenefit(input: UpdateBenefitInput!): ProductVersion! @join__field(graph: PRODUCT)
+  removeBenefit(input: BenefitRefInput!): ProductVersion! @join__field(graph: PRODUCT)
+  addEligibilityRule(input: AddEligibilityRuleInput!): ProductVersion! @join__field(graph: PRODUCT)
+  removeEligibilityRule(input: EligibilityRuleRefInput!): ProductVersion! @join__field(graph: PRODUCT)
+  submitProductVersion(input: ProductVersionRefInput!): ProductVersion! @join__field(graph: PRODUCT)
+  approveProductVersion(input: ApproveProductVersionInput!): ProductVersion! @join__field(graph: PRODUCT)
+  rejectProductVersion(input: ProductVersionReasonInput!): ProductVersion! @join__field(graph: PRODUCT)
+  publishProductVersion(input: ProductVersionRefInput!): ProductVersion! @join__field(graph: PRODUCT)
+  suspendProductVersion(input: ProductVersionReasonInput!): ProductVersion! @join__field(graph: PRODUCT)
+  reactivateProductVersion(input: ProductVersionRefInput!): ProductVersion! @join__field(graph: PRODUCT)
+  retireProductVersion(input: ProductVersionReasonInput!): ProductVersion! @join__field(graph: PRODUCT)
+}
+
+type Plan
+  @join__type(graph: PRODUCT)
+{
+  """Overall annual coverage limit in the version's currency; null = none."""
+  annualLimit: Decimal
+
+  """Pricing configuration. Requires product:pricing_read."""
+  premium: PremiumSchedule
+  id: UUID!
+  code: String!
+  name: String!
+  description: String
+  coverages: [Coverage!]!
+}
+
+input PlanRefInput
+  @join__type(graph: PRODUCT)
+{
+  versionId: UUID!
+  planId: UUID!
+}
+
+type PremiumAgeBand
+  @join__type(graph: PRODUCT)
+{
+  minAge: Int!
+  maxAge: Int!
+  annualPremium: Decimal!
+}
+
+input PremiumAgeBandInput
+  @join__type(graph: PRODUCT)
+{
+  minAge: Int!
+  maxAge: Int!
+  annualPremium: Decimal!
+}
+
+enum PremiumRatingBasis
+  @join__type(graph: PRODUCT)
+{
+  FLAT @join__enumValue(graph: PRODUCT)
+  AGE_BANDED @join__enumValue(graph: PRODUCT)
+}
+
+type PremiumSchedule
+  @join__type(graph: PRODUCT)
+{
+  basis: PremiumRatingBasis!
+  flatAnnualPremium: Decimal
+  ageBands: [PremiumAgeBand!]!
+}
+
+type Product
+  @join__type(graph: PRODUCT, key: "id")
+{
+  """Owning tenant (insurer or legal entity), from the Identity service."""
+  tenantId: UUID!
+
+  """
+  Business code, unique in the tenant and never changed, e.g. HEALTH-PLUS.
+  """
+  code: String!
+
+  """Insurance line; fixed at creation."""
+  lineOfBusiness: LineOfBusiness!
+
+  """Highest version number created so far."""
+  latestVersionNumber: Int!
+
+  """
+  Every version, newest first, whatever its status: the product's full history.
+  """
+  versions: [ProductVersion!]!
+
+  """The version with this number, or null."""
+  version(number: Int!): ProductVersion
+
+  """
+  The version on sale on asOf (default today, UTC), through channel when given; null if none.
+  """
+  sellableVersion(asOf: LocalDate, channel: DistributionChannel): ProductVersion
+
+  """
+  Who changed, submitted, approved and published what, newest first. Requires audit:read.
+  """
+  auditTrail(versionId: UUID, page: Int! = 1, pageSize: Int! = 50): ProductAuditRecordPage!
+  id: UUID!
+  name: String!
+  description: String
+  targetMarket: String
+  issuingInsurer: String
+}
+
+type ProductAuditRecord
+  @join__type(graph: PRODUCT)
+{
+  """The event type, e.g. ProductVersionApproved."""
+  action: String!
+
+  """Identity user id of whoever made the change."""
+  actorId: String
+
+  """The event's data as JSON: ids, statuses, dates."""
+  details: String!
+  id: UUID!
+  productId: UUID!
+  productVersionId: UUID
+  reason: String
+  occurredAt: DateTime!
+}
+
+type ProductAuditRecordPage
+  @join__type(graph: PRODUCT)
+{
+  items: [ProductAuditRecord!]!
+  page: Int!
+  pageSize: Int!
+  totalCount: Int!
+  totalPages: Int!
+  hasNextPage: Boolean!
+  hasPreviousPage: Boolean!
+}
+
+type ProductPage
+  @join__type(graph: PRODUCT)
+{
+  """1-based page number."""
+  page: Int!
+  items: [Product!]!
+  pageSize: Int!
+  totalCount: Int!
+  totalPages: Int!
+  hasNextPage: Boolean!
+  hasPreviousPage: Boolean!
+}
+
+type ProductVersion
+  @join__type(graph: PRODUCT, key: "id")
+{
+  """ISO 4217 code of every amount in the version."""
+  currency: String!
+
+  """First day of sale (inclusive)."""
+  effectiveFrom: LocalDate
+
+  """
+  Day sales end (exclusive); null = open-ended. Set when a newer version takes over.
+  """
+  effectiveTo: LocalDate
+
+  """The version this one was copied from."""
+  basedOnVersionId: UUID
+
+  """Identity user id of the maker."""
+  submittedBy: String
+
+  """Identity user id of the checker."""
+  approvedBy: String
+
+  """Reason of the last rejection, suspension or retirement."""
+  statusReason: String
+
+  """
+  What still blocks submission of this draft. Empty when complete, or once submitted.
+  """
+  validationProblems: [String!]!
+  product: Product!
+  id: UUID!
+  productId: UUID!
+  tenantId: UUID!
+  versionNumber: Int!
+  status: ProductVersionStatus!
+  distributionChannels: [DistributionChannel!]!
+  changeNotes: String
+  submittedAt: DateTime
+  approvedAt: DateTime
+  approvalComment: String
+  publishedBy: String
+  publishedAt: DateTime
+  statusChangedAt: DateTime
+  plans: [Plan!]!
+  eligibilityRules: [EligibilityRule!]!
+}
+
+input ProductVersionReasonInput
+  @join__type(graph: PRODUCT)
+{
+  versionId: UUID!
+  reason: String!
+}
+
+input ProductVersionRefInput
+  @join__type(graph: PRODUCT)
+{
+  versionId: UUID!
+}
+
+enum ProductVersionStatus
+  @join__type(graph: PRODUCT)
+{
+  DRAFT @join__enumValue(graph: PRODUCT)
+  PENDING_APPROVAL @join__enumValue(graph: PRODUCT)
+  APPROVED @join__enumValue(graph: PRODUCT)
+  ACTIVE @join__enumValue(graph: PRODUCT)
+  SUSPENDED @join__enumValue(graph: PRODUCT)
+  RETIRED @join__enumValue(graph: PRODUCT)
 }
 
 type Query
   @join__type(graph: CUSTOMER)
   @join__type(graph: IDENTITY)
+  @join__type(graph: PRODUCT)
 {
   customer(id: UUID!): Customer @join__field(graph: CUSTOMER)
-  customers(name: String, email: String, status: CustomerStatus, page: Int! = 1, pageSize: Int! = 20): CustomerPage! @join__field(graph: CUSTOMER)
+  customerByNumber(customerNumber: String!): Customer @join__field(graph: CUSTOMER)
+  customers(customerNumber: String, type: CustomerType, name: String, email: String, phone: String, identificationNumber: String, status: CustomerStatus, page: Int! = 1, pageSize: Int! = 20): CustomerPage! @join__field(graph: CUSTOMER)
   allCustomers(status: CustomerStatus): [Customer!]! @join__field(graph: CUSTOMER)
+  potentialDuplicateCustomers(individual: RegisterIndividualCustomerInput, corporate: RegisterCorporateCustomerInput): [DuplicateMatch!]! @join__field(graph: CUSTOMER)
   me: CurrentUser! @join__field(graph: IDENTITY)
   ping(message: String!): String! @join__field(graph: IDENTITY)
   serverTime: DateTime! @join__field(graph: IDENTITY)
+  product(id: UUID!): Product @join__field(graph: PRODUCT)
+  productByCode(code: String!): Product @join__field(graph: PRODUCT)
+  products(name: String, lineOfBusiness: LineOfBusiness, page: Int! = 1, pageSize: Int! = 20): ProductPage! @join__field(graph: PRODUCT)
+  productVersion(id: UUID!): ProductVersion @join__field(graph: PRODUCT)
+  availableProducts(channel: DistributionChannel, asOf: LocalDate, lineOfBusiness: LineOfBusiness): [SellableProduct!]! @join__field(graph: PRODUCT)
+  checkEligibility(input: CheckEligibilityInput!): EligibilityResult! @join__field(graph: PRODUCT)
 }
 
 input ReactivateCustomerInput
   @join__type(graph: CUSTOMER)
 {
   customerId: UUID!
+  reason: String!
 }
 
 input RefreshTokenInput
@@ -282,7 +1002,23 @@ input RefreshTokenInput
   refreshToken: String!
 }
 
-input RegisterCustomerInput
+input RegisterCorporateCustomerInput
+  @join__type(graph: CUSTOMER)
+{
+  legalName: String!
+  tradingName: String
+  registrationNumber: String!
+  registrationCountry: String!
+  taxIdentificationNumber: String
+  incorporationDate: LocalDate
+  contacts: [ContactInput!]
+  addresses: [AddressInput!]
+  identifications: [IdentificationInput!]
+  activate: Boolean! = false
+  acknowledgePotentialDuplicates: Boolean! = false
+}
+
+input RegisterIndividualCustomerInput
   @join__type(graph: CUSTOMER)
 {
   firstName: String!
@@ -290,9 +1026,12 @@ input RegisterCustomerInput
   lastName: String!
   dateOfBirth: LocalDate!
   gender: Gender!
-  email: String!
-  phoneNumber: String
-  address: AddressInput
+  nationality: String
+  contacts: [ContactInput!]
+  addresses: [AddressInput!]
+  identifications: [IdentificationInput!]
+  activate: Boolean! = false
+  acknowledgePotentialDuplicates: Boolean! = false
 }
 
 input RegisterInput
@@ -311,11 +1050,12 @@ type RegisterPayload
   emailVerificationRequired: Boolean!
 }
 
-input RemoveCustomerAddressInput
+input RemoveCustomerIdentificationInput
   @join__type(graph: CUSTOMER)
 {
   customerId: UUID!
-  addressId: UUID!
+  identificationId: UUID!
+  reason: String!
 }
 
 input ResendVerificationEmailInput
@@ -332,11 +1072,55 @@ input ResetPasswordInput
   newPassword: String!
 }
 
-input SetPrimaryCustomerAddressInput
+type SellableProduct
+  @join__type(graph: PRODUCT)
+{
+  product: Product!
+  version: ProductVersion!
+}
+
+input SetPlanPremiumInput
+  @join__type(graph: PRODUCT)
+{
+  versionId: UUID!
+  planId: UUID!
+  basis: PremiumRatingBasis!
+  flatAnnualPremium: Decimal
+  ageBands: [PremiumAgeBandInput!]
+}
+
+input UpdateBenefitInput
+  @join__type(graph: PRODUCT)
+{
+  versionId: UUID!
+  planId: UUID!
+  coverageId: UUID!
+  benefitId: UUID!
+  name: String!
+  description: String
+  limit: BenefitLimitInput!
+}
+
+input UpdateCorporateProfileInput
   @join__type(graph: CUSTOMER)
 {
   customerId: UUID!
-  addressId: UUID!
+  legalName: String!
+  tradingName: String
+  registrationNumber: String!
+  registrationCountry: String!
+  taxIdentificationNumber: String
+  incorporationDate: LocalDate
+  reason: String
+}
+
+input UpdateCoverageInput
+  @join__type(graph: PRODUCT)
+{
+  versionId: UUID!
+  planId: UUID!
+  coverageId: UUID!
+  terms: CoverageTermsInput!
 }
 
 input UpdateCustomerAddressInput
@@ -347,15 +1131,26 @@ input UpdateCustomerAddressInput
   address: AddressInput!
 }
 
-input UpdateCustomerContactDetailsInput
+input UpdateCustomerContactInput
   @join__type(graph: CUSTOMER)
 {
   customerId: UUID!
-  email: String!
-  phoneNumber: String
+  contactId: UUID!
+  value: String!
 }
 
-input UpdateCustomerPersonalDetailsInput
+input UpdateCustomerIdentificationInput
+  @join__type(graph: CUSTOMER)
+{
+  customerId: UUID!
+  identificationId: UUID!
+  number: String!
+  issuingCountry: String!
+  expiryDate: LocalDate
+  reason: String!
+}
+
+input UpdateIndividualProfileInput
   @join__type(graph: CUSTOMER)
 {
   customerId: UUID!
@@ -364,6 +1159,39 @@ input UpdateCustomerPersonalDetailsInput
   lastName: String!
   dateOfBirth: LocalDate!
   gender: Gender!
+  nationality: String
+  reason: String
+}
+
+input UpdatePlanInput
+  @join__type(graph: PRODUCT)
+{
+  versionId: UUID!
+  planId: UUID!
+  name: String!
+  description: String
+  annualLimit: Decimal
+}
+
+input UpdateProductDetailsInput
+  @join__type(graph: PRODUCT)
+{
+  productId: UUID!
+  name: String!
+  description: String
+  targetMarket: String
+  issuingInsurer: String
+}
+
+input UpdateProductVersionTermsInput
+  @join__type(graph: PRODUCT)
+{
+  versionId: UUID!
+  currency: String!
+  effectiveFrom: LocalDate
+  effectiveTo: LocalDate
+  distributionChannels: [DistributionChannel!]
+  changeNotes: String
 }
 
 """
@@ -372,6 +1200,7 @@ The `UUID` scalar type represents a Universally Unique Identifier (UUID) as defi
 scalar UUID
   @join__type(graph: CUSTOMER)
   @join__type(graph: IDENTITY)
+  @join__type(graph: PRODUCT)
   @specifiedBy(url: "https://scalars.graphql.org/chillicream/uuid.html")
 
 input VerifyEmailInput

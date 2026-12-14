@@ -30,6 +30,12 @@ subgraphs:
     schema:
       file: ../subgraphs/customer.graphql
 
+  # insurance-product-service (Hot Chocolate + Apollo Federation): product catalog, versions, plans, pricing.
+  product:
+    routing_url: http://host.docker.internal:5002/graphql
+    schema:
+      file: ../subgraphs/product.graphql
+
   # Add each subgraph here once its service exposes GraphQL:
   # application:
   #   routing_url: http://host.docker.internal:5003/graphql

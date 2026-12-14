@@ -21,6 +21,7 @@ supergraph:
 override_subgraph_url:
   identity: ${env.IDENTITY_SUBGRAPH_URL}
   customer: ${env.CUSTOMER_SUBGRAPH_URL}
+  product: ${env.PRODUCT_SUBGRAPH_URL}
 
 # Liveness/readiness for Docker and the ALB target group.
 health_check:

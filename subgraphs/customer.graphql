@@ -9,35 +9,62 @@ schema
 
 type Query {
   customer(id: UUID!): Customer @cost(weight: "10")
+  customerByNumber(customerNumber: String!): Customer @cost(weight: "10")
   customers(
+    customerNumber: String
+    type: CustomerType
     name: String
     email: String
+    phone: String
+    identificationNumber: String
     status: CustomerStatus
     page: Int! = 1
     pageSize: Int! = 20
   ): CustomerPage! @cost(weight: "10")
   allCustomers(status: CustomerStatus): [Customer!]! @cost(weight: "10")
+  potentialDuplicateCustomers(
+    individual: RegisterIndividualCustomerInput
+    corporate: RegisterCorporateCustomerInput
+  ): [DuplicateMatch!]! @cost(weight: "10")
   _service: _Service!
   _entities(representations: [_Any!]!): [_Entity]! @cost(weight: "10")
 }
 
 type Mutation {
-  registerCustomer(input: RegisterCustomerInput!): Customer! @cost(weight: "10")
-  updateCustomerPersonalDetails(input: UpdateCustomerPersonalDetailsInput!): Customer!
+  registerIndividualCustomer(input: RegisterIndividualCustomerInput!): Customer!
     @cost(weight: "10")
-  updateCustomerContactDetails(input: UpdateCustomerContactDetailsInput!): Customer!
+  registerCorporateCustomer(input: RegisterCorporateCustomerInput!): Customer!
+    @cost(weight: "10")
+  updateIndividualProfile(input: UpdateIndividualProfileInput!): Customer!
+    @cost(weight: "10")
+  updateCorporateProfile(input: UpdateCorporateProfileInput!): Customer!
+    @cost(weight: "10")
+  activateCustomer(input: ActivateCustomerInput!): Customer! @cost(weight: "10")
+  deactivateCustomer(input: DeactivateCustomerInput!): Customer!
+    @cost(weight: "10")
+  reactivateCustomer(input: ReactivateCustomerInput!): Customer!
+    @cost(weight: "10")
+  addCustomerContact(input: AddCustomerContactInput!): Customer!
+    @cost(weight: "10")
+  updateCustomerContact(input: UpdateCustomerContactInput!): Customer!
+    @cost(weight: "10")
+  removeCustomerContact(input: CustomerContactRefInput!): Customer!
+    @cost(weight: "10")
+  setPrimaryCustomerContact(input: CustomerContactRefInput!): Customer!
     @cost(weight: "10")
   addCustomerAddress(input: AddCustomerAddressInput!): Customer!
     @cost(weight: "10")
   updateCustomerAddress(input: UpdateCustomerAddressInput!): Customer!
     @cost(weight: "10")
-  removeCustomerAddress(input: RemoveCustomerAddressInput!): Customer!
+  removeCustomerAddress(input: CustomerAddressRefInput!): Customer!
     @cost(weight: "10")
-  setPrimaryCustomerAddress(input: SetPrimaryCustomerAddressInput!): Customer!
+  setPrimaryCustomerAddress(input: CustomerAddressRefInput!): Customer!
     @cost(weight: "10")
-  deactivateCustomer(input: DeactivateCustomerInput!): Customer!
+  addCustomerIdentification(input: AddCustomerIdentificationInput!): Customer!
     @cost(weight: "10")
-  reactivateCustomer(input: ReactivateCustomerInput!): Customer!
+  updateCustomerIdentification(input: UpdateCustomerIdentificationInput!): Customer!
+    @cost(weight: "10")
+  removeCustomerIdentification(input: RemoveCustomerIdentificationInput!): Customer!
     @cost(weight: "10")
 }
 
@@ -60,22 +87,77 @@ type Address {
   isPrimary: Boolean!
 }
 
+type AuditRecord {
+  "The event type, e.g. CustomerDeactivated."
+  action: String!
+  "Identity user id of whoever made the change."
+  actorId: String
+  "Names of the changed fields (values are not recorded)."
+  changedFields: [String!]!
+  "The event's data as JSON: ids, types, change kind."
+  details: String!
+  id: UUID!
+  customerId: UUID!
+  reason: String
+  occurredAt: DateTime!
+}
+
+type AuditRecordPage {
+  items: [AuditRecord!]!
+  page: Int!
+  pageSize: Int!
+  totalCount: Int!
+  totalPages: Int!
+  hasNextPage: Boolean!
+  hasPreviousPage: Boolean!
+}
+
+type Contact {
+  "Lower-case email, or phone number in E.164 form (+6561234567)."
+  value: String!
+  "At most one contact of each type is primary."
+  isPrimary: Boolean!
+  id: UUID!
+  type: ContactType!
+}
+
+type CorporateProfile {
+  "Business registration number, upper-case without spaces or dashes."
+  registrationNumber: String!
+  "ISO 3166-1 alpha-2 country code, e.g. SG."
+  registrationCountry: String!
+  legalName: String!
+  tradingName: String
+  taxIdentificationNumber: String
+  incorporationDate: LocalDate
+}
+
 type Customer @key(fields: "id") {
   "Owning tenant, from the Identity service."
   tenantId: UUID!
-  "First, middle and last name joined with spaces."
-  fullName: String!
+  "Human-readable reference, unique in the tenant, e.g. CUS-00000042."
+  customerNumber: String!
+  "Full name of an individual, legal name of a corporate customer."
+  displayName: String!
+  "Set for INDIVIDUAL customers, null for CORPORATE."
+  individual: IndividualProfile
+  "Set for CORPORATE customers, null for INDIVIDUAL."
+  corporate: CorporateProfile
+  "Emails first, then phones; the primary of each type first."
+  contacts: [Contact!]!
   "The primary address comes first."
   addresses: [Address!]!
-  id: UUID!
-  firstName: String!
-  middleName: String
-  lastName: String!
-  dateOfBirth: LocalDate!
-  gender: Gender!
-  email: String!
-  phoneNumber: String
+  "Only ACTIVE customers may be used by processes that require an active customer."
   status: CustomerStatus!
+  "Who changed what, when and why, newest first. Requires audit:read."
+  auditTrail(page: Int! = 1, pageSize: Int! = 50): AuditRecordPage!
+    @cost(weight: "10")
+  id: UUID!
+  type: CustomerType!
+  primaryEmail: String
+  primaryPhone: String
+  identifications: [Identification!]!
+  activatedAt: DateTime
   deactivatedAt: DateTime
   deactivationReason: String
 }
@@ -91,13 +173,62 @@ type CustomerPage {
   hasPreviousPage: Boolean!
 }
 
+type DuplicateMatch {
+  "Same identification or registration number: the registration cannot go ahead."
+  isDefinite: Boolean!
+  customerId: UUID!
+  customerNumber: String!
+  type: CustomerType!
+  status: CustomerStatus!
+  reasons: [DuplicateReason!]!
+}
+
+type Identification {
+  "Full number. Requires customer:read_sensitive."
+  number: String!
+  "The number with all but the last four characters hidden."
+  maskedNumber: String!
+  "ISO 3166-1 alpha-2 country code, e.g. SG."
+  issuingCountry: String!
+  id: UUID!
+  type: IdentificationType!
+  expiryDate: LocalDate
+}
+
+type IndividualProfile {
+  "First, middle and last name joined with spaces."
+  fullName: String!
+  "ISO 3166-1 alpha-2 country code, e.g. SG."
+  nationality: String
+  firstName: String!
+  middleName: String
+  lastName: String!
+  dateOfBirth: LocalDate!
+  gender: Gender!
+}
+
 "Union of all types that key directive applied. This information is needed by the Apollo federation gateway."
 union _Entity = Customer
+
+input ActivateCustomerInput {
+  customerId: UUID!
+}
 
 input AddCustomerAddressInput {
   customerId: UUID!
   address: AddressInput!
   makePrimary: Boolean! = false
+}
+
+input AddCustomerContactInput {
+  customerId: UUID!
+  contact: ContactInput!
+  makePrimary: Boolean! = false
+}
+
+input AddCustomerIdentificationInput {
+  customerId: UUID!
+  identification: IdentificationInput!
 }
 
 input AddressInput {
@@ -110,34 +241,81 @@ input AddressInput {
   countryCode: String!
 }
 
+input ContactInput {
+  type: ContactType!
+  value: String!
+}
+
+input CustomerAddressRefInput {
+  customerId: UUID!
+  addressId: UUID!
+}
+
+input CustomerContactRefInput {
+  customerId: UUID!
+  contactId: UUID!
+}
+
 input DeactivateCustomerInput {
   customerId: UUID!
   reason: String!
 }
 
-input ReactivateCustomerInput {
-  customerId: UUID!
+input IdentificationInput {
+  type: IdentificationType!
+  number: String!
+  issuingCountry: String!
+  expiryDate: LocalDate
 }
 
-input RegisterCustomerInput {
+input ReactivateCustomerInput {
+  customerId: UUID!
+  reason: String!
+}
+
+input RegisterCorporateCustomerInput {
+  legalName: String!
+  tradingName: String
+  registrationNumber: String!
+  registrationCountry: String!
+  taxIdentificationNumber: String
+  incorporationDate: LocalDate
+  contacts: [ContactInput!]
+  addresses: [AddressInput!]
+  identifications: [IdentificationInput!]
+  activate: Boolean! = false
+  acknowledgePotentialDuplicates: Boolean! = false
+}
+
+input RegisterIndividualCustomerInput {
   firstName: String!
   middleName: String
   lastName: String!
   dateOfBirth: LocalDate!
   gender: Gender!
-  email: String!
-  phoneNumber: String
-  address: AddressInput
+  nationality: String
+  contacts: [ContactInput!]
+  addresses: [AddressInput!]
+  identifications: [IdentificationInput!]
+  activate: Boolean! = false
+  acknowledgePotentialDuplicates: Boolean! = false
 }
 
-input RemoveCustomerAddressInput {
+input RemoveCustomerIdentificationInput {
   customerId: UUID!
-  addressId: UUID!
+  identificationId: UUID!
+  reason: String!
 }
 
-input SetPrimaryCustomerAddressInput {
+input UpdateCorporateProfileInput {
   customerId: UUID!
-  addressId: UUID!
+  legalName: String!
+  tradingName: String
+  registrationNumber: String!
+  registrationCountry: String!
+  taxIdentificationNumber: String
+  incorporationDate: LocalDate
+  reason: String
 }
 
 input UpdateCustomerAddressInput {
@@ -146,26 +324,39 @@ input UpdateCustomerAddressInput {
   address: AddressInput!
 }
 
-input UpdateCustomerContactDetailsInput {
+input UpdateCustomerContactInput {
   customerId: UUID!
-  email: String!
-  phoneNumber: String
+  contactId: UUID!
+  value: String!
 }
 
-input UpdateCustomerPersonalDetailsInput {
+input UpdateCustomerIdentificationInput {
+  customerId: UUID!
+  identificationId: UUID!
+  number: String!
+  issuingCountry: String!
+  expiryDate: LocalDate
+  reason: String!
+}
+
+input UpdateIndividualProfileInput {
   customerId: UUID!
   firstName: String!
   middleName: String
   lastName: String!
   dateOfBirth: LocalDate!
   gender: Gender!
+  nationality: String
+  reason: String
 }
 
 enum AddressType {
   RESIDENTIAL
   MAILING
+  REGISTERED
   BILLING
   WORK
+  OTHER
 }
 
 "Defines when a policy shall be executed."
@@ -178,15 +369,44 @@ enum ApplyPolicy {
   VALIDATION
 }
 
+enum ContactType {
+  EMAIL
+  PHONE
+}
+
 enum CustomerStatus {
+  REGISTERED
   ACTIVE
-  DEACTIVATED
+  INACTIVE
+}
+
+enum CustomerType {
+  INDIVIDUAL
+  CORPORATE
+}
+
+enum DuplicateReason {
+  SAME_IDENTIFICATION
+  SAME_REGISTRATION_NUMBER
+  SAME_TAX_IDENTIFICATION_NUMBER
+  SAME_NAME_AND_DATE_OF_BIRTH
+  SAME_LEGAL_NAME
+  SAME_EMAIL
+  SAME_PHONE
 }
 
 enum Gender {
   UNSPECIFIED
   MALE
   FEMALE
+  OTHER
+}
+
+enum IdentificationType {
+  NATIONAL_ID
+  PASSPORT
+  DRIVING_LICENCE
+  RESIDENCE_PERMIT
   OTHER
 }
 

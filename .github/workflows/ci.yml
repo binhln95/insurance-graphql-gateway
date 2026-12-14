@@ -68,6 +68,7 @@ jobs:
           docker run -d --name gateway-ci -p 8088:8088 \
             -e IDENTITY_SUBGRAPH_URL=http://localhost:5007/graphql \
             -e CUSTOMER_SUBGRAPH_URL=http://localhost:5001/graphql \
+            -e PRODUCT_SUBGRAPH_URL=http://localhost:5002/graphql \
             gateway-ci
           for i in $(seq 1 30); do
             if curl -fsS http://localhost:8088/health; then echo; exit 0; fi

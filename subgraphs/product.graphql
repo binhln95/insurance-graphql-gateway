@@ -1,0 +1,539 @@
+schema
+  @link(
+    url: "https://specs.apollo.dev/federation/v2.6"
+    import: ["@key", "@tag", "FieldSet"]
+  ) {
+  query: Query
+  mutation: Mutation
+}
+
+type Query {
+  product(id: UUID!): Product @cost(weight: "10")
+  productByCode(code: String!): Product @cost(weight: "10")
+  products(
+    name: String
+    lineOfBusiness: LineOfBusiness
+    page: Int! = 1
+    pageSize: Int! = 20
+  ): ProductPage! @cost(weight: "10")
+  productVersion(id: UUID!): ProductVersion @cost(weight: "10")
+  availableProducts(
+    channel: DistributionChannel
+    asOf: LocalDate
+    lineOfBusiness: LineOfBusiness
+  ): [SellableProduct!]! @cost(weight: "10")
+  checkEligibility(input: CheckEligibilityInput!): EligibilityResult!
+    @cost(weight: "10")
+  _service: _Service!
+  _entities(representations: [_Any!]!): [_Entity]! @cost(weight: "10")
+}
+
+type Mutation {
+  createProduct(input: CreateProductInput!): CreateProductPayload!
+    @cost(weight: "10")
+  updateProductDetails(input: UpdateProductDetailsInput!): Product!
+    @cost(weight: "10")
+  createProductVersion(input: CreateProductVersionInput!): ProductVersion!
+    @cost(weight: "10")
+  updateProductVersionTerms(input: UpdateProductVersionTermsInput!): ProductVersion!
+    @cost(weight: "10")
+  addPlan(input: AddPlanInput!): ProductVersion! @cost(weight: "10")
+  updatePlan(input: UpdatePlanInput!): ProductVersion! @cost(weight: "10")
+  removePlan(input: PlanRefInput!): ProductVersion! @cost(weight: "10")
+  setPlanPremium(input: SetPlanPremiumInput!): ProductVersion!
+    @cost(weight: "10")
+  addCoverage(input: AddCoverageInput!): ProductVersion! @cost(weight: "10")
+  updateCoverage(input: UpdateCoverageInput!): ProductVersion!
+    @cost(weight: "10")
+  removeCoverage(input: CoverageRefInput!): ProductVersion! @cost(weight: "10")
+  addBenefit(input: AddBenefitInput!): ProductVersion! @cost(weight: "10")
+  updateBenefit(input: UpdateBenefitInput!): ProductVersion! @cost(weight: "10")
+  removeBenefit(input: BenefitRefInput!): ProductVersion! @cost(weight: "10")
+  addEligibilityRule(input: AddEligibilityRuleInput!): ProductVersion!
+    @cost(weight: "10")
+  removeEligibilityRule(input: EligibilityRuleRefInput!): ProductVersion!
+    @cost(weight: "10")
+  submitProductVersion(input: ProductVersionRefInput!): ProductVersion!
+    @cost(weight: "10")
+  approveProductVersion(input: ApproveProductVersionInput!): ProductVersion!
+    @cost(weight: "10")
+  rejectProductVersion(input: ProductVersionReasonInput!): ProductVersion!
+    @cost(weight: "10")
+  publishProductVersion(input: ProductVersionRefInput!): ProductVersion!
+    @cost(weight: "10")
+  suspendProductVersion(input: ProductVersionReasonInput!): ProductVersion!
+    @cost(weight: "10")
+  reactivateProductVersion(input: ProductVersionRefInput!): ProductVersion!
+    @cost(weight: "10")
+  retireProductVersion(input: ProductVersionReasonInput!): ProductVersion!
+    @cost(weight: "10")
+}
+
+"This type provides a field named sdl: String! which exposes the SDL of the service's schema. This SDL (schema definition language) is a printed version of the service's schema including the annotations of federation directives. This SDL does not include the additions of the federation spec."
+type _Service {
+  sdl: String!
+}
+
+type Benefit {
+  id: UUID!
+  code: String!
+  name: String!
+  description: String
+  limit: BenefitLimit!
+}
+
+type BenefitLimit {
+  type: BenefitLimitType!
+  value: Decimal!
+  period: LimitPeriod!
+}
+
+type Coverage {
+  "The customer may leave this coverage out."
+  isOptional: Boolean!
+  "Borne by the insured per claim, in the version's currency."
+  deductibleAmount: Decimal
+  "Share of each claim borne by the insured, in percent."
+  coPaymentPercentage: Decimal
+  id: UUID!
+  code: String!
+  name: String!
+  description: String
+  waitingPeriodDays: Int
+  exclusions: [String!]!
+  benefits: [Benefit!]!
+}
+
+type CreateProductPayload {
+  product: Product!
+  version: ProductVersion!
+}
+
+type EligibilityFailure {
+  ruleId: UUID!
+  ruleType: EligibilityRuleType!
+  message: String!
+}
+
+type EligibilityResult {
+  isEligible: Boolean!
+  failures: [EligibilityFailure!]!
+}
+
+type EligibilityRule {
+  id: UUID!
+  planId: UUID
+  type: EligibilityRuleType!
+  minAge: Int
+  maxAge: Int
+  countries: [String!]!
+}
+
+type Plan {
+  "Overall annual coverage limit in the version's currency; null = none."
+  annualLimit: Decimal
+  "Pricing configuration. Requires product:pricing_read."
+  premium: PremiumSchedule
+  id: UUID!
+  code: String!
+  name: String!
+  description: String
+  coverages: [Coverage!]!
+}
+
+type PremiumAgeBand {
+  minAge: Int!
+  maxAge: Int!
+  annualPremium: Decimal!
+}
+
+type PremiumSchedule {
+  basis: PremiumRatingBasis!
+  flatAnnualPremium: Decimal
+  ageBands: [PremiumAgeBand!]!
+}
+
+type Product @key(fields: "id") {
+  "Owning tenant (insurer or legal entity), from the Identity service."
+  tenantId: UUID!
+  "Business code, unique in the tenant and never changed, e.g. HEALTH-PLUS."
+  code: String!
+  "Insurance line; fixed at creation."
+  lineOfBusiness: LineOfBusiness!
+  "Highest version number created so far."
+  latestVersionNumber: Int!
+  "Every version, newest first, whatever its status: the product's full history."
+  versions: [ProductVersion!]! @cost(weight: "10")
+  "The version with this number, or null."
+  version(number: Int!): ProductVersion @cost(weight: "10")
+  "The version on sale on asOf (default today, UTC), through channel when given; null if none."
+  sellableVersion(asOf: LocalDate, channel: DistributionChannel): ProductVersion
+    @cost(weight: "10")
+  "Who changed, submitted, approved and published what, newest first. Requires audit:read."
+  auditTrail(versionId: UUID, page: Int! = 1, pageSize: Int! = 50): ProductAuditRecordPage!
+    @cost(weight: "10")
+  id: UUID!
+  name: String!
+  description: String
+  targetMarket: String
+  issuingInsurer: String
+}
+
+type ProductAuditRecord {
+  "The event type, e.g. ProductVersionApproved."
+  action: String!
+  "Identity user id of whoever made the change."
+  actorId: String
+  "The event's data as JSON: ids, statuses, dates."
+  details: String!
+  id: UUID!
+  productId: UUID!
+  productVersionId: UUID
+  reason: String
+  occurredAt: DateTime!
+}
+
+type ProductAuditRecordPage {
+  items: [ProductAuditRecord!]!
+  page: Int!
+  pageSize: Int!
+  totalCount: Int!
+  totalPages: Int!
+  hasNextPage: Boolean!
+  hasPreviousPage: Boolean!
+}
+
+type ProductPage {
+  "1-based page number."
+  page: Int!
+  items: [Product!]!
+  pageSize: Int!
+  totalCount: Int!
+  totalPages: Int!
+  hasNextPage: Boolean!
+  hasPreviousPage: Boolean!
+}
+
+type ProductVersion @key(fields: "id") {
+  "ISO 4217 code of every amount in the version."
+  currency: String!
+  "First day of sale (inclusive)."
+  effectiveFrom: LocalDate
+  "Day sales end (exclusive); null = open-ended. Set when a newer version takes over."
+  effectiveTo: LocalDate
+  "The version this one was copied from."
+  basedOnVersionId: UUID
+  "Identity user id of the maker."
+  submittedBy: String
+  "Identity user id of the checker."
+  approvedBy: String
+  "Reason of the last rejection, suspension or retirement."
+  statusReason: String
+  "What still blocks submission of this draft. Empty when complete, or once submitted."
+  validationProblems: [String!]!
+  product: Product! @cost(weight: "10")
+  id: UUID!
+  productId: UUID!
+  tenantId: UUID!
+  versionNumber: Int!
+  status: ProductVersionStatus!
+  distributionChannels: [DistributionChannel!]!
+  changeNotes: String
+  submittedAt: DateTime
+  approvedAt: DateTime
+  approvalComment: String
+  publishedBy: String
+  publishedAt: DateTime
+  statusChangedAt: DateTime
+  plans: [Plan!]!
+  eligibilityRules: [EligibilityRule!]!
+}
+
+type SellableProduct {
+  product: Product!
+  version: ProductVersion!
+}
+
+"Union of all types that key directive applied. This information is needed by the Apollo federation gateway."
+union _Entity = Product | ProductVersion
+
+input AddBenefitInput {
+  versionId: UUID!
+  planId: UUID!
+  coverageId: UUID!
+  code: String!
+  name: String!
+  description: String
+  limit: BenefitLimitInput!
+}
+
+input AddCoverageInput {
+  versionId: UUID!
+  planId: UUID!
+  code: String!
+  terms: CoverageTermsInput!
+}
+
+input AddEligibilityRuleInput {
+  versionId: UUID!
+  planId: UUID
+  type: EligibilityRuleType!
+  minAge: Int
+  maxAge: Int
+  countries: [String!]
+}
+
+input AddPlanInput {
+  versionId: UUID!
+  code: String!
+  name: String!
+  description: String
+  annualLimit: Decimal
+}
+
+input ApproveProductVersionInput {
+  versionId: UUID!
+  comment: String
+}
+
+input BenefitLimitInput {
+  type: BenefitLimitType!
+  value: Decimal!
+  period: LimitPeriod!
+}
+
+input BenefitRefInput {
+  versionId: UUID!
+  planId: UUID!
+  coverageId: UUID!
+  benefitId: UUID!
+}
+
+input CheckEligibilityInput {
+  versionId: UUID!
+  planId: UUID!
+  dateOfBirth: LocalDate
+  countryOfResidence: String
+  asOf: LocalDate
+}
+
+input CoverageRefInput {
+  versionId: UUID!
+  planId: UUID!
+  coverageId: UUID!
+}
+
+input CoverageTermsInput {
+  name: String!
+  description: String
+  isOptional: Boolean!
+  waitingPeriodDays: Int
+  deductibleAmount: Decimal
+  coPaymentPercentage: Decimal
+  exclusions: [String!]
+}
+
+input CreateProductInput {
+  code: String!
+  name: String!
+  description: String
+  lineOfBusiness: LineOfBusiness!
+  targetMarket: String
+  issuingInsurer: String
+  currency: String!
+  effectiveFrom: LocalDate
+  effectiveTo: LocalDate
+  distributionChannels: [DistributionChannel!]
+  changeNotes: String
+}
+
+input CreateProductVersionInput {
+  productId: UUID!
+  basedOnVersionId: UUID
+  changeNotes: String
+}
+
+input EligibilityRuleRefInput {
+  versionId: UUID!
+  ruleId: UUID!
+}
+
+input PlanRefInput {
+  versionId: UUID!
+  planId: UUID!
+}
+
+input PremiumAgeBandInput {
+  minAge: Int!
+  maxAge: Int!
+  annualPremium: Decimal!
+}
+
+input ProductVersionReasonInput {
+  versionId: UUID!
+  reason: String!
+}
+
+input ProductVersionRefInput {
+  versionId: UUID!
+}
+
+input SetPlanPremiumInput {
+  versionId: UUID!
+  planId: UUID!
+  basis: PremiumRatingBasis!
+  flatAnnualPremium: Decimal
+  ageBands: [PremiumAgeBandInput!]
+}
+
+input UpdateBenefitInput {
+  versionId: UUID!
+  planId: UUID!
+  coverageId: UUID!
+  benefitId: UUID!
+  name: String!
+  description: String
+  limit: BenefitLimitInput!
+}
+
+input UpdateCoverageInput {
+  versionId: UUID!
+  planId: UUID!
+  coverageId: UUID!
+  terms: CoverageTermsInput!
+}
+
+input UpdatePlanInput {
+  versionId: UUID!
+  planId: UUID!
+  name: String!
+  description: String
+  annualLimit: Decimal
+}
+
+input UpdateProductDetailsInput {
+  productId: UUID!
+  name: String!
+  description: String
+  targetMarket: String
+  issuingInsurer: String
+}
+
+input UpdateProductVersionTermsInput {
+  versionId: UUID!
+  currency: String!
+  effectiveFrom: LocalDate
+  effectiveTo: LocalDate
+  distributionChannels: [DistributionChannel!]
+  changeNotes: String
+}
+
+"Defines when a policy shall be executed."
+enum ApplyPolicy {
+  "Before the resolver was executed."
+  BEFORE_RESOLVER
+  "After the resolver was executed."
+  AFTER_RESOLVER
+  "The policy is applied in the validation step before the execution."
+  VALIDATION
+}
+
+enum BenefitLimitType {
+  AMOUNT
+  COUNT
+  DAYS
+}
+
+enum DistributionChannel {
+  DIRECT
+  ONLINE
+  AGENT
+  BROKER
+  BANCASSURANCE
+  PARTNER
+}
+
+enum EligibilityRuleType {
+  ENTRY_AGE
+  RESIDENCE_COUNTRY
+}
+
+enum LimitPeriod {
+  PER_DAY
+  PER_VISIT
+  PER_EVENT
+  PER_YEAR
+  PER_POLICY_TERM
+  LIFETIME
+}
+
+enum LineOfBusiness {
+  HEALTH
+  LIFE
+  MOTOR
+  TRAVEL
+  PROPERTY
+  PERSONAL_ACCIDENT
+  OTHER
+}
+
+enum PremiumRatingBasis {
+  FLAT
+  AGE_BANDED
+}
+
+enum ProductVersionStatus {
+  DRAFT
+  PENDING_APPROVAL
+  APPROVED
+  ACTIVE
+  SUSPENDED
+  RETIRED
+}
+
+"The _Any scalar is used to pass representations of entities from external services into the root _entities field for execution. Validation of the _Any scalar is done by matching the __typename and @external fields defined in the schema."
+scalar _Any
+
+"The `DateTime` scalar type represents a date and time with time zone offset information."
+scalar DateTime
+  @specifiedBy(url: "https://scalars.graphql.org/chillicream/date-time.html")
+
+"The `Decimal` scalar type represents a decimal floating-point number with high precision."
+scalar Decimal
+  @specifiedBy(url: "https://scalars.graphql.org/chillicream/decimal.html")
+
+"Scalar representing a set of fields."
+scalar FieldSet
+
+"The `LocalDate` scalar type represents a date without time or time zone information."
+scalar LocalDate
+  @specifiedBy(url: "https://scalars.graphql.org/chillicream/local-date.html")
+
+"The `UUID` scalar type represents a Universally Unique Identifier (UUID) as defined by RFC 9562."
+scalar UUID
+  @specifiedBy(url: "https://scalars.graphql.org/chillicream/uuid.html")
+
+"The purpose of the `cost` directive is to define a `weight` for GraphQL types, fields, and arguments. Static analysis can use these weights when calculating the overall cost of a query or response."
+directive @cost(
+  "The `weight` argument defines what value to add to the overall cost for every appearance, or possible appearance, of a type, field, argument, etc."
+  weight: String!
+) on
+  | SCALAR
+  | OBJECT
+  | FIELD_DEFINITION
+  | ARGUMENT_DEFINITION
+  | ENUM
+  | INPUT_FIELD_DEFINITION
+
+"Used to indicate a combination of fields that can be used to uniquely identify and fetch an object or interface."
+directive @key(fields: FieldSet!, resolvable: Boolean = true) repeatable on
+  | OBJECT
+  | INTERFACE
+
+"Links definitions within the document to external schemas."
+directive @link(
+  "Gets imported specification url."
+  url: String!
+  "Gets optional list of imported element names."
+  import: [String!]
+) repeatable on SCHEMA
