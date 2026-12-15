@@ -1,0 +1,718 @@
+schema
+  @link(
+    url: "https://specs.apollo.dev/federation/v2.6"
+    import: ["@key", "@tag", "FieldSet"]
+  ) {
+  query: Query
+  mutation: Mutation
+}
+
+type Query {
+  application(id: UUID!): InsuranceApplication @cost(weight: "10")
+  applicationByNumber(applicationNumber: String!): InsuranceApplication
+    @cost(weight: "10")
+  myApplications(input: ApplicationFilterInput): ApplicationConnection!
+    @cost(weight: "10")
+  applicationHistory(applicationId: UUID!): [ApplicationStatusHistory!]!
+    @cost(weight: "10")
+  quotation(id: UUID!): Quotation @cost(weight: "10")
+  quotationByNumber(quoteNumber: String!): Quotation @cost(weight: "10")
+  myQuotations(input: QuotationFilterInput): QuotationConnection!
+    @cost(weight: "10")
+  quotationHistory(quotationId: UUID!): [QuotationRevision!]!
+    @cost(weight: "10")
+  pricingRuleSetInForce: PricingRuleSet! @cost(weight: "10")
+  pricingRuleSets: [PricingRuleSet!]! @cost(weight: "10")
+  _service: _Service!
+  _entities(representations: [_Any!]!): [_Entity]! @cost(weight: "10")
+}
+
+type Mutation {
+  createApplication(input: CreateApplicationInput!): InsuranceApplication!
+    @cost(weight: "10")
+  updateApplication(input: UpdateApplicationInput!): InsuranceApplication!
+    @cost(weight: "10")
+  submitApplication(input: SubmitApplicationInput!): InsuranceApplication!
+    @cost(weight: "10")
+  withdrawApplication(input: WithdrawApplicationInput!): InsuranceApplication!
+    @cost(weight: "10")
+  provideAdditionalInformation(input: ProvideAdditionalInformationInput!): InsuranceApplication!
+    @cost(weight: "10")
+  createQuotation(input: CreateQuotationInput!): Quotation! @cost(weight: "10")
+  reviseQuotation(input: ReviseQuotationInput!): Quotation! @cost(weight: "10")
+  acceptQuotation(input: AcceptQuotationInput!): Quotation! @cost(weight: "10")
+  rejectQuotation(input: RejectQuotationInput!): Quotation! @cost(weight: "10")
+  cancelQuotation(input: CancelQuotationInput!): Quotation! @cost(weight: "10")
+  previewPremium(input: PreviewPremiumInput!): PremiumPreview!
+    @cost(weight: "10")
+  createPricingRuleSet(input: CreatePricingRuleSetInput!): PricingRuleSet!
+    @cost(weight: "10")
+}
+
+"This type provides a field named sdl: String! which exposes the SDL of the service's schema. This SDL (schema definition language) is a printed version of the service's schema including the annotations of federation directives. This SDL does not include the additions of the federation spec."
+type _Service {
+  sdl: String!
+}
+
+"The terms of the accepted quotation revision. Later changes to the product or pricing never alter it."
+type AcceptedQuotation {
+  quotationId: UUID!
+  quoteNumber: String!
+  revisionNumber: Int!
+  product: QuotedProduct!
+  coverages: [QuotedCoverage!]!
+  insureds: [InsuredRisk!]!
+  period: InsurancePeriod!
+  paymentFrequency: PaymentFrequency!
+  discountCodes: [String!]!
+  premium: PremiumBreakdown!
+  pricingRuleVersion: String!
+  acceptedAt: DateTime!
+}
+
+type ApplicantInformation {
+  "Date of birth of an individual, incorporation date of an organization."
+  dateOfBirthOrIncorporation: LocalDate
+  "What still blocks submission, e.g. applicant.address."
+  missingInformation: [String!]!
+  type: ApplicantType!
+  name: String!
+  email: String
+  phone: String
+  identification: PartyIdentification
+  address: PartyAddress
+  attributes: [RiskAttribute!]!
+}
+
+type ApplicationConnection {
+  "1-based page number."
+  page: Int!
+  items: [InsuranceApplication!]!
+  pageSize: Int!
+  totalCount: Int!
+  totalPages: Int!
+  hasNextPage: Boolean!
+  hasPreviousPage: Boolean!
+}
+
+type ApplicationDocument {
+  "Reference to the stored file (e.g. an S3 key); null while PENDING."
+  documentReference: String
+  id: UUID!
+  documentType: String!
+  status: DocumentStatus!
+}
+
+type ApplicationStatusHistory {
+  "Null for the creation."
+  fromStatus: ApplicationStatus
+  "User id; null for changes made by events (underwriting decisions)."
+  actorId: String
+  sequence: Int!
+  toStatus: ApplicationStatus!
+  reason: String
+  occurredAt: DateTime!
+}
+
+type CoverageLoading {
+  coverageCode: String!
+  rate: Decimal!
+}
+
+type DiscountCodeRate {
+  code: String!
+  rate: Decimal!
+}
+
+type FrequencySurcharge {
+  paymentFrequency: PaymentFrequency!
+  rate: Decimal!
+}
+
+type InformationRequest {
+  id: UUID!
+  underwritingReference: String
+  requestedItems: [String!]!
+  message: String
+  requestedAt: DateTime!
+  respondedAt: DateTime
+  response: String
+}
+
+type InsuranceApplication @key(fields: "id") {
+  "Human-readable reference, unique in the tenant, e.g. APP-00000042."
+  applicationNumber: String!
+  "The accepted quotation terms, preserved as they were at acceptance."
+  acceptedQuotation: AcceptedQuotation!
+  "Who applies. Required before submission."
+  applicant: ApplicantInformation
+  "Pre-filled from the quoted insureds; each person needs a date of birth and an identification to submit."
+  insuredParties: [InsuredParty!]!
+  "Every required document must be PROVIDED to submit."
+  documents: [ApplicationDocument!]!
+  "Requests for more information from underwriting, oldest first."
+  informationRequests: [InformationRequest!]!
+  "Underwriting case id, once underwriting has started."
+  underwritingReference: String
+  "Every status change, oldest first."
+  statusHistory: [ApplicationStatusHistory!]!
+  "The quotation as it is now. Requires quotation:read."
+  quotation: Quotation @cost(weight: "10")
+  id: UUID!
+  tenantId: UUID!
+  quotationId: UUID!
+  customerId: UUID!
+  productId: UUID!
+  status: ApplicationStatus!
+  statusReason: String
+  submittedAt: DateTime
+  submittedBy: String
+  decidedAt: DateTime
+  createdBy: String
+  createdAt: DateTime!
+}
+
+type InsurancePeriod {
+  "Exclusive: cover ends at the start of this day."
+  endDate: LocalDate!
+  "Number of days covered; premiums are prorated on days / 365."
+  days: Int!
+  startDate: LocalDate!
+}
+
+type InsuredParty {
+  "To the applicant, e.g. SELF, SPOUSE, CHILD."
+  relationship: String
+  id: UUID!
+  partyType: InsuredPartyType!
+  information: InsuredPartyInformation!
+}
+
+type InsuredPartyInformation {
+  name: String!
+  dateOfBirth: LocalDate
+  gender: PartyGender
+  identification: PartyIdentification
+  description: String
+  attributes: [RiskAttribute!]!
+}
+
+"A person whose risk is priced."
+type InsuredRisk {
+  "1 = office work … 4 = hazardous."
+  occupationClass: Int!
+  reference: String
+  dateOfBirth: LocalDate!
+  gender: PartyGender!
+  smoker: Boolean!
+  countryOfResidence: String
+}
+
+type OccupationLoading {
+  occupationClass: Int!
+  rate: Decimal!
+}
+
+type PartyAddress {
+  "ISO 3166-1 alpha-2 country code, e.g. SG."
+  countryCode: String!
+  line1: String!
+  line2: String
+  city: String!
+  state: String
+  postalCode: String
+}
+
+type PartyIdentification {
+  "e.g. PASSPORT, NATIONAL_ID, BUSINESS_REGISTRATION."
+  type: String!
+  number: String!
+  issuingCountry: String
+}
+
+"totalPremium = basePremium + riskAdjustment + surcharge - discount + tax. Amounts are in currency, rounded to 2 decimals."
+type PremiumBreakdown {
+  "A positive amount that is subtracted."
+  discount: Decimal!
+  "1 annual, 2 semi-annual, 4 quarterly, 12 monthly."
+  installmentsPerYear: Int!
+  "Number of installments over the whole period."
+  installmentCount: Int!
+  "totalPremium / installmentCount."
+  installmentPremium: Decimal!
+  "How each amount was obtained (base per insured, loadings, discounts, tax)."
+  lines: [PremiumLine!]!
+  basePremium: Decimal!
+  riskAdjustment: Decimal!
+  surcharge: Decimal!
+  tax: Decimal!
+  totalPremium: Decimal!
+  currency: String!
+}
+
+type PremiumLine {
+  "e.g. BASE:self, SMOKER:self, DISCOUNT:WELCOME10, TAX."
+  code: String!
+  component: PremiumComponent!
+  description: String!
+  amount: Decimal!
+}
+
+"A premium simulation: nothing is stored."
+type PremiumPreview {
+  product: QuotedProduct!
+  coverages: [QuotedCoverage!]!
+  period: InsurancePeriod!
+  paymentFrequency: PaymentFrequency!
+  premium: PremiumBreakdown!
+  pricingRuleVersion: String!
+}
+
+"Rates are fractions: 0.09 = 9%."
+type PricingRules {
+  taxRate: Decimal!
+  smokerLoadingRate: Decimal!
+  occupationClassLoadings: [OccupationLoading!]!
+  seniorAgeThreshold: Int!
+  seniorLoadingRate: Decimal!
+  paymentFrequencySurcharges: [FrequencySurcharge!]!
+  discountCodes: [DiscountCodeRate!]!
+  multiInsuredDiscountMinInsureds: Int!
+  multiInsuredDiscountRate: Decimal!
+  maxDiscountRate: Decimal!
+  optionalCoverageLoadings: [CoverageLoading!]!
+  minimumPremium: Decimal!
+}
+
+"A versioned set of pricing rules. The one in force is the highest version whose effectiveFrom has passed."
+type PricingRuleSet {
+  "Null for the built-in default rules."
+  id: UUID
+  "Recorded on every revision priced with it, e.g. v3."
+  version: String!
+  "True when no rule set was created yet and the built-in rules apply."
+  isDefault: Boolean!
+  name: String!
+  effectiveFrom: DateTime
+  rules: PricingRules!
+  createdBy: String
+}
+
+type Quotation @key(fields: "id") {
+  "Human-readable reference, unique in the tenant, e.g. QUO-00000042."
+  quoteNumber: String!
+  "The customer (Customer Service) the quotation is for."
+  customerId: UUID!
+  "The product (Product Service) quoted. Fixed for the life of the quotation."
+  productId: UUID!
+  "Pass it to acceptQuotation: only the current revision can be accepted."
+  currentRevisionNumber: Int!
+  "After this instant the quotation can no longer be accepted. Reset by each revision."
+  expiresAt: DateTime!
+  "Why it was rejected, cancelled or expired."
+  statusReason: String
+  "The terms and premium on offer."
+  currentRevision: QuotationRevision!
+  "Every status change, oldest first."
+  statusHistory: [QuotationStatusChange!]!
+  "The application created when the quotation was accepted, or null. Requires application:read."
+  application: InsuranceApplication @cost(weight: "10")
+  "Every revision, oldest first."
+  revisions: [QuotationRevision!]! @cost(weight: "10")
+  id: UUID!
+  tenantId: UUID!
+  status: QuotationStatus!
+  acceptedAt: DateTime
+  acceptedBy: String
+  closedAt: DateTime
+  createdBy: String
+  createdAt: DateTime!
+}
+
+type QuotationConnection {
+  "1-based page number."
+  page: Int!
+  items: [Quotation!]!
+  pageSize: Int!
+  totalCount: Int!
+  totalPages: Int!
+  hasNextPage: Boolean!
+  hasPreviousPage: Boolean!
+}
+
+"An immutable snapshot of the terms and premium offered. A revision is never changed after it is created."
+type QuotationRevision {
+  "Product, version and plan as they were when the revision was priced."
+  product: QuotedProduct!
+  "Mandatory coverages of the plan plus the selected optional ones."
+  coverages: [QuotedCoverage!]!
+  "Version of the pricing rules used, e.g. v3 (default-1 = built-in rules)."
+  pricingRuleVersion: String!
+  "Why the revision was made. Null for the first one."
+  changeReason: String
+  revisionNumber: Int!
+  insureds: [InsuredRisk!]!
+  riskAttributes: [RiskAttribute!]!
+  period: InsurancePeriod!
+  paymentFrequency: PaymentFrequency!
+  discountCodes: [String!]!
+  premium: PremiumBreakdown!
+  createdBy: String
+  createdAt: DateTime!
+}
+
+type QuotationStatusChange {
+  "Null for the creation."
+  fromStatus: QuotationStatus
+  "User id, or 'system' for expiry."
+  actorId: String
+  sequence: Int!
+  toStatus: QuotationStatus!
+  reason: String
+  occurredAt: DateTime!
+}
+
+type QuotedCoverage {
+  coverageId: UUID!
+  code: String!
+  name: String!
+  isOptional: Boolean!
+}
+
+type QuotedPremiumAgeBand {
+  minAge: Int!
+  maxAge: Int!
+  annualPremium: Decimal!
+}
+
+type QuotedPremiumSchedule {
+  basis: PremiumRatingBasis!
+  flatAnnualPremium: Decimal
+  ageBands: [QuotedPremiumAgeBand!]!
+}
+
+"The product, version and plan copied from the Product Service at quotation time. Later product changes never alter it."
+type QuotedProduct {
+  productId: UUID!
+  productCode: String!
+  productName: String!
+  versionId: UUID!
+  versionNumber: Int!
+  currency: String!
+  planId: UUID!
+  planCode: String!
+  planName: String!
+  premiumSchedule: QuotedPremiumSchedule!
+}
+
+type RiskAttribute {
+  key: String!
+  value: String!
+}
+
+"Union of all types that key directive applied. This information is needed by the Apollo federation gateway."
+union _Entity = Quotation | InsuranceApplication
+
+input AcceptQuotationInput {
+  quotationId: UUID!
+  revisionNumber: Int!
+}
+
+input ApplicantInput {
+  type: ApplicantType!
+  name: String!
+  dateOfBirthOrIncorporation: LocalDate
+  email: String
+  phone: String
+  identification: PartyIdentificationInput
+  address: PartyAddressInput
+  attributes: [AttributeInput!]
+}
+
+input ApplicationDocumentInput {
+  documentType: String!
+  documentReference: String
+}
+
+input ApplicationFilterInput {
+  customerId: UUID
+  status: ApplicationStatus
+  productId: UUID
+  page: Int
+  pageSize: Int
+}
+
+input AttributeInput {
+  key: String!
+  value: String!
+}
+
+input CancelQuotationInput {
+  quotationId: UUID!
+  reason: String!
+}
+
+input CoverageLoadingInput {
+  coverageCode: String!
+  rate: Decimal!
+}
+
+input CreateApplicationInput {
+  quotationId: UUID!
+}
+
+input CreatePricingRuleSetInput {
+  name: String!
+  rules: PricingRulesInput!
+  effectiveFrom: DateTime
+}
+
+input CreateQuotationInput {
+  customerId: UUID!
+  terms: QuotationTermsInput!
+  clientRequestId: String
+}
+
+input DiscountCodeRateInput {
+  code: String!
+  rate: Decimal!
+}
+
+input FrequencySurchargeInput {
+  paymentFrequency: PaymentFrequency!
+  rate: Decimal!
+}
+
+input InsuredPartyInput {
+  name: String!
+  partyType: InsuredPartyType
+  relationship: String
+  dateOfBirth: LocalDate
+  gender: PartyGender
+  identification: PartyIdentificationInput
+  description: String
+  attributes: [AttributeInput!]
+}
+
+input InsuredRiskInput {
+  dateOfBirth: LocalDate!
+  reference: String
+  gender: PartyGender
+  smoker: Boolean
+  occupationClass: Int
+  countryOfResidence: String
+}
+
+input OccupationLoadingInput {
+  occupationClass: Int!
+  rate: Decimal!
+}
+
+input PartyAddressInput {
+  line1: String!
+  city: String!
+  countryCode: String!
+  line2: String
+  state: String
+  postalCode: String
+}
+
+input PartyIdentificationInput {
+  type: String!
+  number: String!
+  issuingCountry: String
+}
+
+input PreviewPremiumInput {
+  terms: QuotationTermsInput!
+}
+
+"Rates are fractions: 0.09 = 9%."
+input PricingRulesInput {
+  taxRate: Decimal!
+  smokerLoadingRate: Decimal!
+  occupationClassLoadings: [OccupationLoadingInput!]!
+  seniorAgeThreshold: Int!
+  seniorLoadingRate: Decimal!
+  paymentFrequencySurcharges: [FrequencySurchargeInput!]!
+  discountCodes: [DiscountCodeRateInput!]!
+  multiInsuredDiscountMinInsureds: Int!
+  multiInsuredDiscountRate: Decimal!
+  maxDiscountRate: Decimal!
+  optionalCoverageLoadings: [CoverageLoadingInput!]!
+  minimumPremium: Decimal!
+}
+
+input ProvideAdditionalInformationInput {
+  applicationId: UUID!
+  response: String
+  applicant: ApplicantInput
+  insuredParties: [InsuredPartyInput!]
+  documents: [ApplicationDocumentInput!]
+}
+
+input QuotationFilterInput {
+  customerId: UUID
+  status: QuotationStatus
+  productId: UUID
+  page: Int
+  pageSize: Int
+}
+
+input QuotationTermsInput {
+  productId: UUID!
+  planId: UUID!
+  insureds: [InsuredRiskInput!]!
+  startDate: LocalDate!
+  endDate: LocalDate
+  optionalCoverageCodes: [String!]
+  paymentFrequency: PaymentFrequency
+  discountCodes: [String!]
+  riskAttributes: [AttributeInput!]
+}
+
+input RejectQuotationInput {
+  quotationId: UUID!
+  reason: String
+}
+
+input ReviseQuotationInput {
+  quotationId: UUID!
+  terms: QuotationTermsInput!
+  reason: String
+}
+
+input SubmitApplicationInput {
+  applicationId: UUID!
+}
+
+input UpdateApplicationInput {
+  applicationId: UUID!
+  applicant: ApplicantInput
+  insuredParties: [InsuredPartyInput!]
+  documents: [ApplicationDocumentInput!]
+}
+
+input WithdrawApplicationInput {
+  applicationId: UUID!
+  reason: String
+}
+
+enum ApplicantType {
+  INDIVIDUAL
+  ORGANIZATION
+}
+
+enum ApplicationStatus {
+  DRAFT
+  SUBMITTED
+  UNDER_REVIEW
+  MORE_INFORMATION_REQUIRED
+  APPROVED
+  REJECTED
+  WITHDRAWN
+}
+
+"Defines when a policy shall be executed."
+enum ApplyPolicy {
+  "Before the resolver was executed."
+  BEFORE_RESOLVER
+  "After the resolver was executed."
+  AFTER_RESOLVER
+  "The policy is applied in the validation step before the execution."
+  VALIDATION
+}
+
+enum DocumentStatus {
+  PENDING
+  PROVIDED
+}
+
+enum InsuredPartyType {
+  PERSON
+  PROPERTY
+  OTHER
+}
+
+enum PartyGender {
+  MALE
+  FEMALE
+  OTHER
+  UNKNOWN
+}
+
+enum PaymentFrequency {
+  ANNUAL
+  SEMI_ANNUAL
+  QUARTERLY
+  MONTHLY
+}
+
+enum PremiumComponent {
+  BASE
+  RISK_ADJUSTMENT
+  DISCOUNT
+  SURCHARGE
+  TAX
+}
+
+enum PremiumRatingBasis {
+  FLAT
+  AGE_BANDED
+}
+
+enum QuotationStatus {
+  DRAFT
+  QUOTED
+  ACCEPTED
+  REJECTED
+  EXPIRED
+  CANCELLED
+}
+
+"The _Any scalar is used to pass representations of entities from external services into the root _entities field for execution. Validation of the _Any scalar is done by matching the __typename and @external fields defined in the schema."
+scalar _Any
+
+"The `DateTime` scalar type represents a date and time with time zone offset information."
+scalar DateTime
+  @specifiedBy(url: "https://scalars.graphql.org/chillicream/date-time.html")
+
+"The `Decimal` scalar type represents a decimal floating-point number with high precision."
+scalar Decimal
+  @specifiedBy(url: "https://scalars.graphql.org/chillicream/decimal.html")
+
+"Scalar representing a set of fields."
+scalar FieldSet
+
+"The `LocalDate` scalar type represents a date without time or time zone information."
+scalar LocalDate
+  @specifiedBy(url: "https://scalars.graphql.org/chillicream/local-date.html")
+
+"The `UUID` scalar type represents a Universally Unique Identifier (UUID) as defined by RFC 9562."
+scalar UUID
+  @specifiedBy(url: "https://scalars.graphql.org/chillicream/uuid.html")
+
+"The purpose of the `cost` directive is to define a `weight` for GraphQL types, fields, and arguments. Static analysis can use these weights when calculating the overall cost of a query or response."
+directive @cost(
+  "The `weight` argument defines what value to add to the overall cost for every appearance, or possible appearance, of a type, field, argument, etc."
+  weight: String!
+) on
+  | SCALAR
+  | OBJECT
+  | FIELD_DEFINITION
+  | ARGUMENT_DEFINITION
+  | ENUM
+  | INPUT_FIELD_DEFINITION
+
+"Used to indicate a combination of fields that can be used to uniquely identify and fetch an object or interface."
+directive @key(fields: FieldSet!, resolvable: Boolean = true) repeatable on
+  | OBJECT
+  | INTERFACE
+
+"Links definitions within the document to external schemas."
+directive @link(
+  "Gets imported specification url."
+  url: String!
+  "Gets optional list of imported element names."
+  import: [String!]
+) repeatable on SCHEMA

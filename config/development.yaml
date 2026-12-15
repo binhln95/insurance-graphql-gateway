@@ -11,7 +11,7 @@
 #                  schema:
 #                    subgraph_url: http://localhost:5007/graphql
 #
-# Port convention (host): customer 5001, product 5002, application 5003,
+# Port convention (host): customer 5001, product 5002, quotation (quotations + applications) 5003,
 # underwriting 5004, policy 5005, billing 5006, identity 5007, claims 5008.
 
 federation_version: =2.11.2
@@ -36,11 +36,19 @@ subgraphs:
     schema:
       file: ../subgraphs/product.graphql
 
+  # insurance-quotation-service (Hot Chocolate + Apollo Federation): quotations, premiums, insurance applications.
+  quotation:
+    routing_url: http://host.docker.internal:5003/graphql
+    schema:
+      file: ../subgraphs/quotation.graphql
+
+  # insurance-underwriting-service (Hot Chocolate + Apollo Federation): underwriting cases, decisions, rule sets.
+  underwriting:
+    routing_url: http://host.docker.internal:5004/graphql
+    schema:
+      file: ../subgraphs/underwriting.graphql
+
   # Add each subgraph here once its service exposes GraphQL:
-  # application:
-  #   routing_url: http://host.docker.internal:5003/graphql
-  #   schema:
-  #     file: ../subgraphs/application.graphql
   # policy:
   #   routing_url: http://host.docker.internal:5005/graphql
   #   schema:

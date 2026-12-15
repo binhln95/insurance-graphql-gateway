@@ -26,6 +26,8 @@ services:
       IDENTITY_SUBGRAPH_URL: ${IDENTITY_SUBGRAPH_URL:-http://host.docker.internal:5007/graphql}
       CUSTOMER_SUBGRAPH_URL: ${CUSTOMER_SUBGRAPH_URL:-http://host.docker.internal:5001/graphql}
       PRODUCT_SUBGRAPH_URL: ${PRODUCT_SUBGRAPH_URL:-http://host.docker.internal:5002/graphql}
+      QUOTATION_SUBGRAPH_URL: ${QUOTATION_SUBGRAPH_URL:-http://host.docker.internal:5003/graphql}
+      UNDERWRITING_SUBGRAPH_URL: ${UNDERWRITING_SUBGRAPH_URL:-http://host.docker.internal:5004/graphql}
     ports:
       - "4000:4000" # GraphQL endpoint + Sandbox (dev)
       - "8088:8088" # health check

@@ -20,6 +20,33 @@ directive @join__unionMember(graph: join__Graph!, member: String!) repeatable on
 
 directive @link(url: String, as: String, for: link__Purpose, import: [link__Import]) repeatable on SCHEMA
 
+"""
+The terms of the accepted quotation revision. Later changes to the product or pricing never alter it.
+"""
+type AcceptedQuotation
+  @join__type(graph: QUOTATION)
+{
+  quotationId: UUID!
+  quoteNumber: String!
+  revisionNumber: Int!
+  product: QuotedProduct!
+  coverages: [QuotedCoverage!]!
+  insureds: [InsuredRisk!]!
+  period: InsurancePeriod!
+  paymentFrequency: PaymentFrequency!
+  discountCodes: [String!]!
+  premium: PremiumBreakdown!
+  pricingRuleVersion: String!
+  acceptedAt: DateTime!
+}
+
+input AcceptQuotationInput
+  @join__type(graph: QUOTATION)
+{
+  quotationId: UUID!
+  revisionNumber: Int!
+}
+
 input ActivateCustomerInput
   @join__type(graph: CUSTOMER)
 {
@@ -131,20 +158,157 @@ enum AddressType
   OTHER @join__enumValue(graph: CUSTOMER)
 }
 
+type ApplicantInformation
+  @join__type(graph: QUOTATION)
+{
+  """Date of birth of an individual, incorporation date of an organization."""
+  dateOfBirthOrIncorporation: LocalDate
+
+  """What still blocks submission, e.g. applicant.address."""
+  missingInformation: [String!]!
+  type: ApplicantType!
+  name: String!
+  email: String
+  phone: String
+  identification: PartyIdentification
+  address: PartyAddress
+  attributes: [RiskAttribute!]!
+}
+
+input ApplicantInput
+  @join__type(graph: QUOTATION)
+{
+  type: ApplicantType!
+  name: String!
+  dateOfBirthOrIncorporation: LocalDate
+  email: String
+  phone: String
+  identification: PartyIdentificationInput
+  address: PartyAddressInput
+  attributes: [AttributeInput!]
+}
+
+enum ApplicantType
+  @join__type(graph: QUOTATION)
+{
+  INDIVIDUAL @join__enumValue(graph: QUOTATION)
+  ORGANIZATION @join__enumValue(graph: QUOTATION)
+}
+
+type ApplicationConnection
+  @join__type(graph: QUOTATION)
+{
+  """1-based page number."""
+  page: Int!
+  items: [InsuranceApplication!]!
+  pageSize: Int!
+  totalCount: Int!
+  totalPages: Int!
+  hasNextPage: Boolean!
+  hasPreviousPage: Boolean!
+}
+
+type ApplicationDocument
+  @join__type(graph: QUOTATION)
+{
+  """Reference to the stored file (e.g. an S3 key); null while PENDING."""
+  documentReference: String
+  id: UUID!
+  documentType: String!
+  status: DocumentStatus!
+}
+
+input ApplicationDocumentInput
+  @join__type(graph: QUOTATION)
+{
+  documentType: String!
+  documentReference: String
+}
+
+input ApplicationFilterInput
+  @join__type(graph: QUOTATION)
+{
+  customerId: UUID
+  status: ApplicationStatus
+  productId: UUID
+  page: Int
+  pageSize: Int
+}
+
+type ApplicationSnapshot
+  @join__type(graph: UNDERWRITING)
+{
+  """False for event-created cases: no per-insured details were submitted."""
+  hasRiskDetails: Boolean!
+  productVersionId: UUID
+  planId: UUID
+  currency: String
+  sumInsured: Decimal
+  totalPremium: Decimal
+  coverageStartDate: LocalDate
+  coverageEndDate: LocalDate
+  coverageCodes: [String!]!
+  insuredPartyCount: Int!
+  insureds: [InsuredRiskProfile!]!
+}
+
+input ApplicationSnapshotInput
+  @join__type(graph: UNDERWRITING)
+{
+  coverageStartDate: LocalDate
+  coverageEndDate: LocalDate
+  sumInsured: Decimal
+  totalPremium: Decimal
+  currency: String
+  productVersionId: UUID
+  planId: UUID
+  coverageCodes: [String!]
+  insuredPartyCount: Int
+  insureds: [UnderwritingInsuredRiskInput!]
+}
+
+enum ApplicationStatus
+  @join__type(graph: QUOTATION)
+{
+  DRAFT @join__enumValue(graph: QUOTATION)
+  SUBMITTED @join__enumValue(graph: QUOTATION)
+  UNDER_REVIEW @join__enumValue(graph: QUOTATION)
+  MORE_INFORMATION_REQUIRED @join__enumValue(graph: QUOTATION)
+  APPROVED @join__enumValue(graph: QUOTATION)
+  REJECTED @join__enumValue(graph: QUOTATION)
+  WITHDRAWN @join__enumValue(graph: QUOTATION)
+}
+
+type ApplicationStatusHistory
+  @join__type(graph: QUOTATION)
+{
+  """Null for the creation."""
+  fromStatus: ApplicationStatus
+
+  """User id; null for changes made by events (underwriting decisions)."""
+  actorId: String
+  sequence: Int!
+  toStatus: ApplicationStatus!
+  reason: String
+  occurredAt: DateTime!
+}
+
 """Defines when a policy shall be executed."""
 enum ApplyPolicy
   @join__type(graph: CUSTOMER)
   @join__type(graph: IDENTITY)
   @join__type(graph: PRODUCT)
+  @join__type(graph: QUOTATION)
+  @join__type(graph: UNDERWRITING)
 {
   """Before the resolver was executed."""
-  BEFORE_RESOLVER @join__enumValue(graph: CUSTOMER) @join__enumValue(graph: IDENTITY) @join__enumValue(graph: PRODUCT)
+  BEFORE_RESOLVER @join__enumValue(graph: CUSTOMER) @join__enumValue(graph: IDENTITY) @join__enumValue(graph: PRODUCT) @join__enumValue(graph: QUOTATION) @join__enumValue(graph: UNDERWRITING)
 
   """After the resolver was executed."""
-  AFTER_RESOLVER @join__enumValue(graph: CUSTOMER) @join__enumValue(graph: IDENTITY) @join__enumValue(graph: PRODUCT)
+  AFTER_RESOLVER @join__enumValue(graph: CUSTOMER) @join__enumValue(graph: IDENTITY) @join__enumValue(graph: PRODUCT) @join__enumValue(graph: QUOTATION) @join__enumValue(graph: UNDERWRITING)
 
   """The policy is applied in the validation step before the execution."""
-  VALIDATION @join__enumValue(graph: CUSTOMER) @join__enumValue(graph: IDENTITY) @join__enumValue(graph: PRODUCT)
+  VALIDATION @join__enumValue(graph: CUSTOMER) @join__enumValue(graph: IDENTITY) @join__enumValue(graph: PRODUCT) @join__enumValue(graph: QUOTATION) @join__enumValue(graph: UNDERWRITING)
 }
 
 input ApproveProductVersionInput
@@ -152,6 +316,42 @@ input ApproveProductVersionInput
 {
   versionId: UUID!
   comment: String
+}
+
+type AssessmentRuleResult
+  @join__type(graph: UNDERWRITING)
+{
+  """Input references and thresholds (not personal values)."""
+  details: [KeyValue!]!
+  id: UUID!
+  ruleId: UUID
+  ruleCode: String!
+  ruleType: RuleType!
+  ruleVersion: String!
+  result: RuleResult!
+  resultCode: String!
+  score: Int!
+  evaluatedAt: DateTime!
+}
+
+enum AssessmentStatus
+  @join__type(graph: UNDERWRITING)
+{
+  COMPLETED @join__enumValue(graph: UNDERWRITING)
+}
+
+input AssignUnderwriterInput
+  @join__type(graph: UNDERWRITING)
+{
+  underwritingCaseId: UUID!
+  underwriterId: String
+}
+
+input AttributeInput
+  @join__type(graph: QUOTATION)
+{
+  key: String!
+  value: String!
 }
 
 type AuditRecord
@@ -240,6 +440,24 @@ input BenefitRefInput
   benefitId: UUID!
 }
 
+input CancelQuotationInput
+  @join__type(graph: QUOTATION)
+{
+  quotationId: UUID!
+  reason: String!
+}
+
+type CaseSnapshot
+  @join__type(graph: UNDERWRITING)
+{
+  """Assessments record the snapshot version they ran on."""
+  version: Int!
+  channel: SubmissionChannel!
+  data: ApplicationSnapshot!
+  receivedBy: String
+  receivedAt: DateTime!
+}
+
 input ChangePasswordInput
   @join__type(graph: IDENTITY)
 {
@@ -255,6 +473,24 @@ input CheckEligibilityInput
   dateOfBirth: LocalDate
   countryOfResidence: String
   asOf: LocalDate
+}
+
+input ConditionInput
+  @join__type(graph: UNDERWRITING)
+{
+  type: ConditionType!
+  code: String!
+  description: String!
+  metadata: [KeyValueInput!]
+}
+
+enum ConditionType
+  @join__type(graph: UNDERWRITING)
+{
+  EXCLUSION @join__enumValue(graph: UNDERWRITING)
+  PREMIUM_LOADING @join__enumValue(graph: UNDERWRITING)
+  REDUCED_COVERAGE @join__enumValue(graph: UNDERWRITING)
+  ADDITIONAL_DOCUMENTATION @join__enumValue(graph: UNDERWRITING)
 }
 
 type Contact
@@ -317,6 +553,20 @@ type Coverage
   benefits: [Benefit!]!
 }
 
+type CoverageLoading
+  @join__type(graph: QUOTATION)
+{
+  coverageCode: String!
+  rate: Decimal!
+}
+
+input CoverageLoadingInput
+  @join__type(graph: QUOTATION)
+{
+  coverageCode: String!
+  rate: Decimal!
+}
+
 input CoverageRefInput
   @join__type(graph: PRODUCT)
 {
@@ -335,6 +585,20 @@ input CoverageTermsInput
   deductibleAmount: Decimal
   coPaymentPercentage: Decimal
   exclusions: [String!]
+}
+
+input CreateApplicationInput
+  @join__type(graph: QUOTATION)
+{
+  quotationId: UUID!
+}
+
+input CreatePricingRuleSetInput
+  @join__type(graph: QUOTATION)
+{
+  name: String!
+  rules: PricingRulesInput!
+  effectiveFrom: DateTime
 }
 
 input CreateProductInput
@@ -366,6 +630,23 @@ input CreateProductVersionInput
   productId: UUID!
   basedOnVersionId: UUID
   changeNotes: String
+}
+
+input CreateQuotationInput
+  @join__type(graph: QUOTATION)
+{
+  customerId: UUID!
+  terms: QuotationTermsInput!
+  clientRequestId: String
+}
+
+input CreateUnderwritingRuleSetInput
+  @join__type(graph: UNDERWRITING)
+{
+  name: String!
+  rules: [UnderwritingRuleInput!]!
+  productId: UUID
+  description: String
 }
 
 type CurrentUser
@@ -475,6 +756,8 @@ scalar DateTime
   @join__type(graph: CUSTOMER)
   @join__type(graph: IDENTITY)
   @join__type(graph: PRODUCT)
+  @join__type(graph: QUOTATION)
+  @join__type(graph: UNDERWRITING)
   @specifiedBy(url: "https://scalars.graphql.org/chillicream/date-time.html")
 
 input DeactivateCustomerInput
@@ -489,7 +772,40 @@ The `Decimal` scalar type represents a decimal floating-point number with high p
 """
 scalar Decimal
   @join__type(graph: PRODUCT)
+  @join__type(graph: QUOTATION)
+  @join__type(graph: UNDERWRITING)
   @specifiedBy(url: "https://scalars.graphql.org/chillicream/decimal.html")
+
+enum DecisionSource
+  @join__type(graph: UNDERWRITING)
+{
+  AUTOMATED @join__enumValue(graph: UNDERWRITING)
+  MANUAL @join__enumValue(graph: UNDERWRITING)
+}
+
+enum DecisionType
+  @join__type(graph: UNDERWRITING)
+{
+  APPROVED @join__enumValue(graph: UNDERWRITING)
+  APPROVED_WITH_CONDITIONS @join__enumValue(graph: UNDERWRITING)
+  DECLINED @join__enumValue(graph: UNDERWRITING)
+  MORE_INFORMATION_REQUIRED @join__enumValue(graph: UNDERWRITING)
+  REFERRED @join__enumValue(graph: UNDERWRITING)
+}
+
+type DiscountCodeRate
+  @join__type(graph: QUOTATION)
+{
+  code: String!
+  rate: Decimal!
+}
+
+input DiscountCodeRateInput
+  @join__type(graph: QUOTATION)
+{
+  code: String!
+  rate: Decimal!
+}
 
 enum DistributionChannel
   @join__type(graph: PRODUCT)
@@ -500,6 +816,13 @@ enum DistributionChannel
   BROKER @join__enumValue(graph: PRODUCT)
   BANCASSURANCE @join__enumValue(graph: PRODUCT)
   PARTNER @join__enumValue(graph: PRODUCT)
+}
+
+enum DocumentStatus
+  @join__type(graph: QUOTATION)
+{
+  PENDING @join__enumValue(graph: QUOTATION)
+  PROVIDED @join__enumValue(graph: QUOTATION)
 }
 
 type DuplicateMatch
@@ -575,6 +898,20 @@ input ForgotPasswordInput
   email: String!
 }
 
+type FrequencySurcharge
+  @join__type(graph: QUOTATION)
+{
+  paymentFrequency: PaymentFrequency!
+  rate: Decimal!
+}
+
+input FrequencySurchargeInput
+  @join__type(graph: QUOTATION)
+{
+  paymentFrequency: PaymentFrequency!
+  rate: Decimal!
+}
+
 enum Gender
   @join__type(graph: CUSTOMER)
 {
@@ -634,12 +971,177 @@ type IndividualProfile
   gender: Gender!
 }
 
+type InformationRequest
+  @join__type(graph: QUOTATION)
+{
+  id: UUID!
+  underwritingReference: String
+  requestedItems: [String!]!
+  message: String
+  requestedAt: DateTime!
+  respondedAt: DateTime
+  response: String
+}
+
+type InsuranceApplication
+  @join__type(graph: QUOTATION, key: "id")
+{
+  """Human-readable reference, unique in the tenant, e.g. APP-00000042."""
+  applicationNumber: String!
+
+  """The accepted quotation terms, preserved as they were at acceptance."""
+  acceptedQuotation: AcceptedQuotation!
+
+  """Who applies. Required before submission."""
+  applicant: ApplicantInformation
+
+  """
+  Pre-filled from the quoted insureds; each person needs a date of birth and an identification to submit.
+  """
+  insuredParties: [InsuredParty!]!
+
+  """Every required document must be PROVIDED to submit."""
+  documents: [ApplicationDocument!]!
+
+  """Requests for more information from underwriting, oldest first."""
+  informationRequests: [InformationRequest!]!
+
+  """Underwriting case id, once underwriting has started."""
+  underwritingReference: String
+
+  """Every status change, oldest first."""
+  statusHistory: [ApplicationStatusHistory!]!
+
+  """The quotation as it is now. Requires quotation:read."""
+  quotation: Quotation
+  id: UUID!
+  tenantId: UUID!
+  quotationId: UUID!
+  customerId: UUID!
+  productId: UUID!
+  status: ApplicationStatus!
+  statusReason: String
+  submittedAt: DateTime
+  submittedBy: String
+  decidedAt: DateTime
+  createdBy: String
+  createdAt: DateTime!
+}
+
+type InsurancePeriod
+  @join__type(graph: QUOTATION)
+{
+  """Exclusive: cover ends at the start of this day."""
+  endDate: LocalDate!
+
+  """Number of days covered; premiums are prorated on days / 365."""
+  days: Int!
+  startDate: LocalDate!
+}
+
+type InsuredParty
+  @join__type(graph: QUOTATION)
+{
+  """To the applicant, e.g. SELF, SPOUSE, CHILD."""
+  relationship: String
+  id: UUID!
+  partyType: InsuredPartyType!
+  information: InsuredPartyInformation!
+}
+
+type InsuredPartyInformation
+  @join__type(graph: QUOTATION)
+{
+  name: String!
+  dateOfBirth: LocalDate
+  gender: PartyGender
+  identification: PartyIdentification
+  description: String
+  attributes: [RiskAttribute!]!
+}
+
+input InsuredPartyInput
+  @join__type(graph: QUOTATION)
+{
+  name: String!
+  partyType: InsuredPartyType
+  relationship: String
+  dateOfBirth: LocalDate
+  gender: PartyGender
+  identification: PartyIdentificationInput
+  description: String
+  attributes: [AttributeInput!]
+}
+
+enum InsuredPartyType
+  @join__type(graph: QUOTATION)
+{
+  PERSON @join__enumValue(graph: QUOTATION)
+  PROPERTY @join__enumValue(graph: QUOTATION)
+  OTHER @join__enumValue(graph: QUOTATION)
+}
+
+"""A person whose risk is priced."""
+type InsuredRisk
+  @join__type(graph: QUOTATION)
+{
+  """1 = office work … 4 = hazardous."""
+  occupationClass: Int!
+  reference: String
+  dateOfBirth: LocalDate!
+  gender: PartyGender!
+  smoker: Boolean!
+  countryOfResidence: String
+}
+
+input InsuredRiskInput
+  @join__type(graph: QUOTATION)
+{
+  dateOfBirth: LocalDate!
+  reference: String
+  gender: PartyGender
+  smoker: Boolean
+  occupationClass: Int
+  countryOfResidence: String
+}
+
+type InsuredRiskProfile
+  @join__type(graph: UNDERWRITING)
+{
+  reference: String!
+  dateOfBirth: LocalDate
+  gender: String
+  smoker: Boolean
+  occupationClass: Int
+  heightCm: Decimal
+  weightKg: Decimal
+  countryOfResidence: String
+  medicalDeclaration: MedicalDeclaration
+  bodyMassIndex: Decimal
+}
+
 scalar join__FieldSet
 
 enum join__Graph {
   CUSTOMER @join__graph(name: "customer", url: "http://host.docker.internal:5001/graphql")
   IDENTITY @join__graph(name: "identity", url: "http://host.docker.internal:5007/graphql")
   PRODUCT @join__graph(name: "product", url: "http://host.docker.internal:5002/graphql")
+  QUOTATION @join__graph(name: "quotation", url: "http://host.docker.internal:5003/graphql")
+  UNDERWRITING @join__graph(name: "underwriting", url: "http://host.docker.internal:5004/graphql")
+}
+
+type KeyValue
+  @join__type(graph: UNDERWRITING)
+{
+  key: String!
+  value: String!
+}
+
+input KeyValueInput
+  @join__type(graph: UNDERWRITING)
+{
+  key: String!
+  value: String!
 }
 
 enum LimitPeriod
@@ -685,6 +1187,8 @@ The `LocalDate` scalar type represents a date without time or time zone informat
 scalar LocalDate
   @join__type(graph: CUSTOMER)
   @join__type(graph: PRODUCT)
+  @join__type(graph: QUOTATION)
+  @join__type(graph: UNDERWRITING)
   @specifiedBy(url: "https://scalars.graphql.org/chillicream/local-date.html")
 
 input LoginInput
@@ -701,10 +1205,37 @@ input LogoutInput
   refreshToken: String!
 }
 
+input ManualUnderwritingDecisionInput
+  @join__type(graph: UNDERWRITING)
+{
+  underwritingCaseId: UUID!
+  decisionType: DecisionType!
+  reasonCodes: [String!]
+  conditions: [ConditionInput!]
+  requestedItems: [String!]
+  note: String
+}
+
+type MedicalDeclaration
+  @join__type(graph: UNDERWRITING)
+{
+  completed: Boolean!
+  conditions: [String!]!
+}
+
+input MedicalDeclarationInput
+  @join__type(graph: UNDERWRITING)
+{
+  completed: Boolean!
+  conditions: [String!]
+}
+
 type Mutation
   @join__type(graph: CUSTOMER)
   @join__type(graph: IDENTITY)
   @join__type(graph: PRODUCT)
+  @join__type(graph: QUOTATION)
+  @join__type(graph: UNDERWRITING)
 {
   registerIndividualCustomer(input: RegisterIndividualCustomerInput!): Customer! @join__field(graph: CUSTOMER)
   registerCorporateCustomer(input: RegisterCorporateCustomerInput!): Customer! @join__field(graph: CUSTOMER)
@@ -757,6 +1288,106 @@ type Mutation
   suspendProductVersion(input: ProductVersionReasonInput!): ProductVersion! @join__field(graph: PRODUCT)
   reactivateProductVersion(input: ProductVersionRefInput!): ProductVersion! @join__field(graph: PRODUCT)
   retireProductVersion(input: ProductVersionReasonInput!): ProductVersion! @join__field(graph: PRODUCT)
+  createApplication(input: CreateApplicationInput!): InsuranceApplication! @join__field(graph: QUOTATION)
+  updateApplication(input: UpdateApplicationInput!): InsuranceApplication! @join__field(graph: QUOTATION)
+  submitApplication(input: SubmitApplicationInput!): InsuranceApplication! @join__field(graph: QUOTATION)
+  withdrawApplication(input: WithdrawApplicationInput!): InsuranceApplication! @join__field(graph: QUOTATION)
+  provideAdditionalInformation(input: ProvideAdditionalInformationInput!): InsuranceApplication! @join__field(graph: QUOTATION)
+  createQuotation(input: CreateQuotationInput!): Quotation! @join__field(graph: QUOTATION)
+  reviseQuotation(input: ReviseQuotationInput!): Quotation! @join__field(graph: QUOTATION)
+  acceptQuotation(input: AcceptQuotationInput!): Quotation! @join__field(graph: QUOTATION)
+  rejectQuotation(input: RejectQuotationInput!): Quotation! @join__field(graph: QUOTATION)
+  cancelQuotation(input: CancelQuotationInput!): Quotation! @join__field(graph: QUOTATION)
+  previewPremium(input: PreviewPremiumInput!): PremiumPreview! @join__field(graph: QUOTATION)
+  createPricingRuleSet(input: CreatePricingRuleSetInput!): PricingRuleSet! @join__field(graph: QUOTATION)
+  submitUnderwritingRequest(input: SubmitUnderwritingRequestInput!): UnderwritingCase! @join__field(graph: UNDERWRITING)
+  reassessUnderwritingCase(input: ReassessUnderwritingCaseInput!): RiskAssessment! @join__field(graph: UNDERWRITING)
+  assignUnderwriter(input: AssignUnderwriterInput!): UnderwritingReferral! @join__field(graph: UNDERWRITING)
+  submitManualUnderwritingDecision(input: ManualUnderwritingDecisionInput!): UnderwritingDecision! @join__field(graph: UNDERWRITING)
+  requestAdditionalInformation(input: RequestAdditionalInformationInput!): UnderwritingCase! @join__field(graph: UNDERWRITING)
+  cancelUnderwritingCase(id: UUID!, reason: String): UnderwritingCase! @join__field(graph: UNDERWRITING)
+  createUnderwritingRuleSet(input: CreateUnderwritingRuleSetInput!): UnderwritingRuleSet! @join__field(graph: UNDERWRITING)
+  activateUnderwritingRuleSet(id: UUID!, effectiveFrom: DateTime): UnderwritingRuleSet! @join__field(graph: UNDERWRITING)
+  retireUnderwritingRuleSet(id: UUID!): UnderwritingRuleSet! @join__field(graph: UNDERWRITING)
+}
+
+type OccupationLoading
+  @join__type(graph: QUOTATION)
+{
+  occupationClass: Int!
+  rate: Decimal!
+}
+
+input OccupationLoadingInput
+  @join__type(graph: QUOTATION)
+{
+  occupationClass: Int!
+  rate: Decimal!
+}
+
+input PaginationInput
+  @join__type(graph: UNDERWRITING)
+{
+  page: Int! = 1
+  pageSize: Int! = 20
+}
+
+type PartyAddress
+  @join__type(graph: QUOTATION)
+{
+  """ISO 3166-1 alpha-2 country code, e.g. SG."""
+  countryCode: String!
+  line1: String!
+  line2: String
+  city: String!
+  state: String
+  postalCode: String
+}
+
+input PartyAddressInput
+  @join__type(graph: QUOTATION)
+{
+  line1: String!
+  city: String!
+  countryCode: String!
+  line2: String
+  state: String
+  postalCode: String
+}
+
+enum PartyGender
+  @join__type(graph: QUOTATION)
+{
+  MALE @join__enumValue(graph: QUOTATION)
+  FEMALE @join__enumValue(graph: QUOTATION)
+  OTHER @join__enumValue(graph: QUOTATION)
+  UNKNOWN @join__enumValue(graph: QUOTATION)
+}
+
+type PartyIdentification
+  @join__type(graph: QUOTATION)
+{
+  """e.g. PASSPORT, NATIONAL_ID, BUSINESS_REGISTRATION."""
+  type: String!
+  number: String!
+  issuingCountry: String
+}
+
+input PartyIdentificationInput
+  @join__type(graph: QUOTATION)
+{
+  type: String!
+  number: String!
+  issuingCountry: String
+}
+
+enum PaymentFrequency
+  @join__type(graph: QUOTATION)
+{
+  ANNUAL @join__enumValue(graph: QUOTATION)
+  SEMI_ANNUAL @join__enumValue(graph: QUOTATION)
+  QUARTERLY @join__enumValue(graph: QUOTATION)
+  MONTHLY @join__enumValue(graph: QUOTATION)
 }
 
 type Plan
@@ -797,11 +1428,74 @@ input PremiumAgeBandInput
   annualPremium: Decimal!
 }
 
+"""
+totalPremium = basePremium + riskAdjustment + surcharge - discount + tax. Amounts are in currency, rounded to 2 decimals.
+"""
+type PremiumBreakdown
+  @join__type(graph: QUOTATION)
+{
+  """A positive amount that is subtracted."""
+  discount: Decimal!
+
+  """1 annual, 2 semi-annual, 4 quarterly, 12 monthly."""
+  installmentsPerYear: Int!
+
+  """Number of installments over the whole period."""
+  installmentCount: Int!
+
+  """totalPremium / installmentCount."""
+  installmentPremium: Decimal!
+
+  """
+  How each amount was obtained (base per insured, loadings, discounts, tax).
+  """
+  lines: [PremiumLine!]!
+  basePremium: Decimal!
+  riskAdjustment: Decimal!
+  surcharge: Decimal!
+  tax: Decimal!
+  totalPremium: Decimal!
+  currency: String!
+}
+
+enum PremiumComponent
+  @join__type(graph: QUOTATION)
+{
+  BASE @join__enumValue(graph: QUOTATION)
+  RISK_ADJUSTMENT @join__enumValue(graph: QUOTATION)
+  DISCOUNT @join__enumValue(graph: QUOTATION)
+  SURCHARGE @join__enumValue(graph: QUOTATION)
+  TAX @join__enumValue(graph: QUOTATION)
+}
+
+type PremiumLine
+  @join__type(graph: QUOTATION)
+{
+  """e.g. BASE:self, SMOKER:self, DISCOUNT:WELCOME10, TAX."""
+  code: String!
+  component: PremiumComponent!
+  description: String!
+  amount: Decimal!
+}
+
+"""A premium simulation: nothing is stored."""
+type PremiumPreview
+  @join__type(graph: QUOTATION)
+{
+  product: QuotedProduct!
+  coverages: [QuotedCoverage!]!
+  period: InsurancePeriod!
+  paymentFrequency: PaymentFrequency!
+  premium: PremiumBreakdown!
+  pricingRuleVersion: String!
+}
+
 enum PremiumRatingBasis
   @join__type(graph: PRODUCT)
+  @join__type(graph: QUOTATION)
 {
-  FLAT @join__enumValue(graph: PRODUCT)
-  AGE_BANDED @join__enumValue(graph: PRODUCT)
+  FLAT @join__enumValue(graph: PRODUCT) @join__enumValue(graph: QUOTATION)
+  AGE_BANDED @join__enumValue(graph: PRODUCT) @join__enumValue(graph: QUOTATION)
 }
 
 type PremiumSchedule
@@ -810,6 +1504,68 @@ type PremiumSchedule
   basis: PremiumRatingBasis!
   flatAnnualPremium: Decimal
   ageBands: [PremiumAgeBand!]!
+}
+
+input PreviewPremiumInput
+  @join__type(graph: QUOTATION)
+{
+  terms: QuotationTermsInput!
+}
+
+"""Rates are fractions: 0.09 = 9%."""
+type PricingRules
+  @join__type(graph: QUOTATION)
+{
+  taxRate: Decimal!
+  smokerLoadingRate: Decimal!
+  occupationClassLoadings: [OccupationLoading!]!
+  seniorAgeThreshold: Int!
+  seniorLoadingRate: Decimal!
+  paymentFrequencySurcharges: [FrequencySurcharge!]!
+  discountCodes: [DiscountCodeRate!]!
+  multiInsuredDiscountMinInsureds: Int!
+  multiInsuredDiscountRate: Decimal!
+  maxDiscountRate: Decimal!
+  optionalCoverageLoadings: [CoverageLoading!]!
+  minimumPremium: Decimal!
+}
+
+"""
+A versioned set of pricing rules. The one in force is the highest version whose effectiveFrom has passed.
+"""
+type PricingRuleSet
+  @join__type(graph: QUOTATION)
+{
+  """Null for the built-in default rules."""
+  id: UUID
+
+  """Recorded on every revision priced with it, e.g. v3."""
+  version: String!
+
+  """True when no rule set was created yet and the built-in rules apply."""
+  isDefault: Boolean!
+  name: String!
+  effectiveFrom: DateTime
+  rules: PricingRules!
+  createdBy: String
+}
+
+"""Rates are fractions: 0.09 = 9%."""
+input PricingRulesInput
+  @join__type(graph: QUOTATION)
+{
+  taxRate: Decimal!
+  smokerLoadingRate: Decimal!
+  occupationClassLoadings: [OccupationLoadingInput!]!
+  seniorAgeThreshold: Int!
+  seniorLoadingRate: Decimal!
+  paymentFrequencySurcharges: [FrequencySurchargeInput!]!
+  discountCodes: [DiscountCodeRateInput!]!
+  multiInsuredDiscountMinInsureds: Int!
+  multiInsuredDiscountRate: Decimal!
+  maxDiscountRate: Decimal!
+  optionalCoverageLoadings: [CoverageLoadingInput!]!
+  minimumPremium: Decimal!
 }
 
 type Product
@@ -968,10 +1724,22 @@ enum ProductVersionStatus
   RETIRED @join__enumValue(graph: PRODUCT)
 }
 
+input ProvideAdditionalInformationInput
+  @join__type(graph: QUOTATION)
+{
+  applicationId: UUID!
+  response: String
+  applicant: ApplicantInput
+  insuredParties: [InsuredPartyInput!]
+  documents: [ApplicationDocumentInput!]
+}
+
 type Query
   @join__type(graph: CUSTOMER)
   @join__type(graph: IDENTITY)
   @join__type(graph: PRODUCT)
+  @join__type(graph: QUOTATION)
+  @join__type(graph: UNDERWRITING)
 {
   customer(id: UUID!): Customer @join__field(graph: CUSTOMER)
   customerByNumber(customerNumber: String!): Customer @join__field(graph: CUSTOMER)
@@ -987,6 +1755,206 @@ type Query
   productVersion(id: UUID!): ProductVersion @join__field(graph: PRODUCT)
   availableProducts(channel: DistributionChannel, asOf: LocalDate, lineOfBusiness: LineOfBusiness): [SellableProduct!]! @join__field(graph: PRODUCT)
   checkEligibility(input: CheckEligibilityInput!): EligibilityResult! @join__field(graph: PRODUCT)
+  application(id: UUID!): InsuranceApplication @join__field(graph: QUOTATION)
+  applicationByNumber(applicationNumber: String!): InsuranceApplication @join__field(graph: QUOTATION)
+  myApplications(input: ApplicationFilterInput): ApplicationConnection! @join__field(graph: QUOTATION)
+  applicationHistory(applicationId: UUID!): [ApplicationStatusHistory!]! @join__field(graph: QUOTATION)
+  quotation(id: UUID!): Quotation @join__field(graph: QUOTATION)
+  quotationByNumber(quoteNumber: String!): Quotation @join__field(graph: QUOTATION)
+  myQuotations(input: QuotationFilterInput): QuotationConnection! @join__field(graph: QUOTATION)
+  quotationHistory(quotationId: UUID!): [QuotationRevision!]! @join__field(graph: QUOTATION)
+  pricingRuleSetInForce: PricingRuleSet! @join__field(graph: QUOTATION)
+  pricingRuleSets: [PricingRuleSet!]! @join__field(graph: QUOTATION)
+  underwritingCase(id: UUID!): UnderwritingCase @join__field(graph: UNDERWRITING)
+  underwritingCases(filter: UnderwritingCaseFilterInput, pagination: PaginationInput): UnderwritingCasePage! @join__field(graph: UNDERWRITING)
+  riskAssessment(id: UUID!): RiskAssessment @join__field(graph: UNDERWRITING)
+  underwritingDecision(id: UUID!): UnderwritingDecision @join__field(graph: UNDERWRITING)
+  underwritingRuleSet(id: UUID!): UnderwritingRuleSet @join__field(graph: UNDERWRITING)
+  underwritingRuleSets(productId: UUID, includeTenantDefault: Boolean! = true, status: RuleSetStatus): [UnderwritingRuleSet!]! @join__field(graph: UNDERWRITING)
+  underwritingRuleSetInForce(productId: UUID!): UnderwritingRuleSet! @join__field(graph: UNDERWRITING)
+}
+
+type Quotation
+  @join__type(graph: QUOTATION, key: "id")
+{
+  """Human-readable reference, unique in the tenant, e.g. QUO-00000042."""
+  quoteNumber: String!
+
+  """The customer (Customer Service) the quotation is for."""
+  customerId: UUID!
+
+  """
+  The product (Product Service) quoted. Fixed for the life of the quotation.
+  """
+  productId: UUID!
+
+  """Pass it to acceptQuotation: only the current revision can be accepted."""
+  currentRevisionNumber: Int!
+
+  """
+  After this instant the quotation can no longer be accepted. Reset by each revision.
+  """
+  expiresAt: DateTime!
+
+  """Why it was rejected, cancelled or expired."""
+  statusReason: String
+
+  """The terms and premium on offer."""
+  currentRevision: QuotationRevision!
+
+  """Every status change, oldest first."""
+  statusHistory: [QuotationStatusChange!]!
+
+  """
+  The application created when the quotation was accepted, or null. Requires application:read.
+  """
+  application: InsuranceApplication
+
+  """Every revision, oldest first."""
+  revisions: [QuotationRevision!]!
+  id: UUID!
+  tenantId: UUID!
+  status: QuotationStatus!
+  acceptedAt: DateTime
+  acceptedBy: String
+  closedAt: DateTime
+  createdBy: String
+  createdAt: DateTime!
+}
+
+type QuotationConnection
+  @join__type(graph: QUOTATION)
+{
+  """1-based page number."""
+  page: Int!
+  items: [Quotation!]!
+  pageSize: Int!
+  totalCount: Int!
+  totalPages: Int!
+  hasNextPage: Boolean!
+  hasPreviousPage: Boolean!
+}
+
+input QuotationFilterInput
+  @join__type(graph: QUOTATION)
+{
+  customerId: UUID
+  status: QuotationStatus
+  productId: UUID
+  page: Int
+  pageSize: Int
+}
+
+"""
+An immutable snapshot of the terms and premium offered. A revision is never changed after it is created.
+"""
+type QuotationRevision
+  @join__type(graph: QUOTATION)
+{
+  """Product, version and plan as they were when the revision was priced."""
+  product: QuotedProduct!
+
+  """Mandatory coverages of the plan plus the selected optional ones."""
+  coverages: [QuotedCoverage!]!
+
+  """
+  Version of the pricing rules used, e.g. v3 (default-1 = built-in rules).
+  """
+  pricingRuleVersion: String!
+
+  """Why the revision was made. Null for the first one."""
+  changeReason: String
+  revisionNumber: Int!
+  insureds: [InsuredRisk!]!
+  riskAttributes: [RiskAttribute!]!
+  period: InsurancePeriod!
+  paymentFrequency: PaymentFrequency!
+  discountCodes: [String!]!
+  premium: PremiumBreakdown!
+  createdBy: String
+  createdAt: DateTime!
+}
+
+enum QuotationStatus
+  @join__type(graph: QUOTATION)
+{
+  DRAFT @join__enumValue(graph: QUOTATION)
+  QUOTED @join__enumValue(graph: QUOTATION)
+  ACCEPTED @join__enumValue(graph: QUOTATION)
+  REJECTED @join__enumValue(graph: QUOTATION)
+  EXPIRED @join__enumValue(graph: QUOTATION)
+  CANCELLED @join__enumValue(graph: QUOTATION)
+}
+
+type QuotationStatusChange
+  @join__type(graph: QUOTATION)
+{
+  """Null for the creation."""
+  fromStatus: QuotationStatus
+
+  """User id, or 'system' for expiry."""
+  actorId: String
+  sequence: Int!
+  toStatus: QuotationStatus!
+  reason: String
+  occurredAt: DateTime!
+}
+
+input QuotationTermsInput
+  @join__type(graph: QUOTATION)
+{
+  productId: UUID!
+  planId: UUID!
+  insureds: [InsuredRiskInput!]!
+  startDate: LocalDate!
+  endDate: LocalDate
+  optionalCoverageCodes: [String!]
+  paymentFrequency: PaymentFrequency
+  discountCodes: [String!]
+  riskAttributes: [AttributeInput!]
+}
+
+type QuotedCoverage
+  @join__type(graph: QUOTATION)
+{
+  coverageId: UUID!
+  code: String!
+  name: String!
+  isOptional: Boolean!
+}
+
+type QuotedPremiumAgeBand
+  @join__type(graph: QUOTATION)
+{
+  minAge: Int!
+  maxAge: Int!
+  annualPremium: Decimal!
+}
+
+type QuotedPremiumSchedule
+  @join__type(graph: QUOTATION)
+{
+  basis: PremiumRatingBasis!
+  flatAnnualPremium: Decimal
+  ageBands: [QuotedPremiumAgeBand!]!
+}
+
+"""
+The product, version and plan copied from the Product Service at quotation time. Later product changes never alter it.
+"""
+type QuotedProduct
+  @join__type(graph: QUOTATION)
+{
+  productId: UUID!
+  productCode: String!
+  productName: String!
+  versionId: UUID!
+  versionNumber: Int!
+  currency: String!
+  planId: UUID!
+  planCode: String!
+  planName: String!
+  premiumSchedule: QuotedPremiumSchedule!
 }
 
 input ReactivateCustomerInput
@@ -994,6 +1962,22 @@ input ReactivateCustomerInput
 {
   customerId: UUID!
   reason: String!
+}
+
+input ReassessUnderwritingCaseInput
+  @join__type(graph: UNDERWRITING)
+{
+  underwritingCaseId: UUID!
+  applicationSnapshot: ApplicationSnapshotInput
+}
+
+enum ReferralReviewStatus
+  @join__type(graph: UNDERWRITING)
+{
+  PENDING_ASSIGNMENT @join__enumValue(graph: UNDERWRITING)
+  ASSIGNED @join__enumValue(graph: UNDERWRITING)
+  COMPLETED @join__enumValue(graph: UNDERWRITING)
+  WITHDRAWN @join__enumValue(graph: UNDERWRITING)
 }
 
 input RefreshTokenInput
@@ -1050,12 +2034,28 @@ type RegisterPayload
   emailVerificationRequired: Boolean!
 }
 
+input RejectQuotationInput
+  @join__type(graph: QUOTATION)
+{
+  quotationId: UUID!
+  reason: String
+}
+
 input RemoveCustomerIdentificationInput
   @join__type(graph: CUSTOMER)
 {
   customerId: UUID!
   identificationId: UUID!
   reason: String!
+}
+
+input RequestAdditionalInformationInput
+  @join__type(graph: UNDERWRITING)
+{
+  underwritingCaseId: UUID!
+  requestedItems: [String!]!
+  reasonCodes: [String!]
+  note: String
 }
 
 input ResendVerificationEmailInput
@@ -1070,6 +2070,133 @@ input ResetPasswordInput
 {
   token: String!
   newPassword: String!
+}
+
+input ReviseQuotationInput
+  @join__type(graph: QUOTATION)
+{
+  quotationId: UUID!
+  terms: QuotationTermsInput!
+  reason: String
+}
+
+"""
+One execution of the underwriting rules on one snapshot version, with the rule set version used.
+"""
+type RiskAssessment
+  @join__type(graph: UNDERWRITING)
+{
+  """The decision the rules recommended."""
+  outcome: DecisionType!
+
+  """What each rule concluded, in execution order."""
+  ruleResults: [AssessmentRuleResult!]!
+  id: UUID!
+  underwritingCaseId: UUID!
+  assessmentNumber: Int!
+  snapshotVersion: Int!
+  ruleSetId: UUID
+  ruleSetVersion: String!
+  riskScore: Decimal!
+  riskLevel: RiskLevel!
+  status: AssessmentStatus!
+  evaluatedAt: DateTime!
+  completedAt: DateTime
+}
+
+type RiskAttribute
+  @join__type(graph: QUOTATION)
+{
+  key: String!
+  value: String!
+}
+
+enum RiskLevel
+  @join__type(graph: UNDERWRITING)
+{
+  LOW @join__enumValue(graph: UNDERWRITING)
+  MODERATE @join__enumValue(graph: UNDERWRITING)
+  HIGH @join__enumValue(graph: UNDERWRITING)
+  VERY_HIGH @join__enumValue(graph: UNDERWRITING)
+}
+
+type RuleParameters
+  @join__type(graph: UNDERWRITING)
+{
+  maxAge: Int
+  minAge: Int
+  requiredItems: [String!]
+  declineConditions: [String!]
+  referConditions: [String!]
+  excludeConditions: [String!]
+  referUnlistedConditions: Boolean
+  autoApprovalLimit: Decimal
+  maximumLimit: Decimal
+  loadingPercent: Decimal
+  referSmokers: Boolean
+  referAboveClass: Int
+  declineAboveClass: Int
+  minBmi: Decimal
+  maxBmi: Decimal
+  maxInsureds: Int
+  scoreWeight: Int
+}
+
+"""Parameters of a rule; set the ones its ruleType uses."""
+input RuleParametersInput
+  @join__type(graph: UNDERWRITING)
+{
+  maxAge: Int
+  minAge: Int
+  requiredItems: [String!]
+  declineConditions: [String!]
+  referConditions: [String!]
+  excludeConditions: [String!]
+  referUnlistedConditions: Boolean
+  autoApprovalLimit: Decimal
+  maximumLimit: Decimal
+  loadingPercent: Decimal
+  referSmokers: Boolean
+  referAboveClass: Int
+  declineAboveClass: Int
+  minBmi: Decimal
+  maxBmi: Decimal
+  maxInsureds: Int
+  scoreWeight: Int
+}
+
+enum RuleResult
+  @join__type(graph: UNDERWRITING)
+{
+  PASS @join__enumValue(graph: UNDERWRITING)
+  NOT_APPLICABLE @join__enumValue(graph: UNDERWRITING)
+  CONDITION @join__enumValue(graph: UNDERWRITING)
+  REFER @join__enumValue(graph: UNDERWRITING)
+  MORE_INFORMATION @join__enumValue(graph: UNDERWRITING)
+  DECLINE @join__enumValue(graph: UNDERWRITING)
+}
+
+enum RuleSetStatus
+  @join__type(graph: UNDERWRITING)
+{
+  DRAFT @join__enumValue(graph: UNDERWRITING)
+  ACTIVE @join__enumValue(graph: UNDERWRITING)
+  RETIRED @join__enumValue(graph: UNDERWRITING)
+}
+
+enum RuleType
+  @join__type(graph: UNDERWRITING)
+{
+  RISK_DETAILS_PRESENT @join__enumValue(graph: UNDERWRITING)
+  REQUIRED_INFORMATION @join__enumValue(graph: UNDERWRITING)
+  MAXIMUM_AGE @join__enumValue(graph: UNDERWRITING)
+  MINIMUM_AGE @join__enumValue(graph: UNDERWRITING)
+  MEDICAL_CONDITION @join__enumValue(graph: UNDERWRITING)
+  COVERAGE_LIMIT @join__enumValue(graph: UNDERWRITING)
+  SMOKER @join__enumValue(graph: UNDERWRITING)
+  OCCUPATION_CLASS @join__enumValue(graph: UNDERWRITING)
+  BODY_MASS_INDEX @join__enumValue(graph: UNDERWRITING)
+  INSURED_COUNT @join__enumValue(graph: UNDERWRITING)
 }
 
 type SellableProduct
@@ -1087,6 +2214,258 @@ input SetPlanPremiumInput
   basis: PremiumRatingBasis!
   flatAnnualPremium: Decimal
   ageBands: [PremiumAgeBandInput!]
+}
+
+enum SubmissionChannel
+  @join__type(graph: UNDERWRITING)
+{
+  API @join__enumValue(graph: UNDERWRITING)
+  EVENT @join__enumValue(graph: UNDERWRITING)
+}
+
+input SubmitApplicationInput
+  @join__type(graph: QUOTATION)
+{
+  applicationId: UUID!
+}
+
+input SubmitUnderwritingRequestInput
+  @join__type(graph: UNDERWRITING)
+{
+  quotationId: UUID!
+  customerId: UUID!
+  productId: UUID!
+  applicationSnapshot: ApplicationSnapshotInput!
+  idempotencyKey: String!
+  applicationId: UUID
+  applicationNumber: String
+}
+
+"""
+The underwriting of one attempt at insuring a quotation: assessments, decisions, referral and history.
+"""
+type UnderwritingCase
+  @join__type(graph: UNDERWRITING, key: "id")
+{
+  """
+  1 for the quotation's first case, then 2, 3... Earlier attempts stay queryable.
+  """
+  attemptNumber: Int!
+
+  """
+  API (full risk details) or EVENT (Quotation's ApplicationSubmitted: no personal data).
+  """
+  channel: SubmissionChannel!
+
+  """The latest risk assessment."""
+  currentAssessment: RiskAssessment
+
+  """The current decision. Earlier ones are in decisions."""
+  decision: UnderwritingDecision
+
+  """
+  Every decision, oldest first. Decisions are never changed: a new one supersedes.
+  """
+  decisions: [UnderwritingDecision!]!
+
+  """Every assessment, oldest first."""
+  assessments: [RiskAssessment!]!
+
+  """The open referral to a human underwriter, else the latest one."""
+  referral: UnderwritingReferral
+
+  """Audit trail: status changes and actions, with the actor."""
+  history: [UnderwritingCaseHistoryEntry!]!
+
+  """
+  The risk information the current assessment used. Sensitive: requires underwriting:review; reads are audited.
+  """
+  currentSnapshot: CaseSnapshot!
+
+  """
+  Every version of the risk information, oldest first. Sensitive: requires underwriting:review; reads are audited.
+  """
+  snapshots: [CaseSnapshot!]!
+  id: UUID!
+  tenantId: UUID!
+  quotationId: UUID!
+  applicationId: UUID
+  applicationNumber: String
+  customerId: UUID!
+  productId: UUID!
+  status: UnderwritingCaseStatus!
+  currentAssessmentId: UUID
+  currentDecisionId: UUID
+  submittedAt: DateTime!
+  completedAt: DateTime
+  createdBy: String
+  referrals: [UnderwritingReferral!]!
+}
+
+input UnderwritingCaseFilterInput
+  @join__type(graph: UNDERWRITING)
+{
+  status: UnderwritingCaseStatus
+  quotationId: UUID
+  applicationId: UUID
+  customerId: UUID
+  productId: UUID
+  assignedUnderwriterId: String
+  unassignedOnly: Boolean
+}
+
+type UnderwritingCaseHistoryEntry
+  @join__type(graph: UNDERWRITING)
+{
+  id: UUID!
+  fromStatus: UnderwritingCaseStatus
+  toStatus: UnderwritingCaseStatus!
+  action: String!
+  actorId: String
+  note: String
+  occurredAt: DateTime!
+}
+
+type UnderwritingCasePage
+  @join__type(graph: UNDERWRITING)
+{
+  items: [UnderwritingCase!]!
+  page: Int!
+  pageSize: Int!
+  totalCount: Int!
+  totalPages: Int!
+  hasNextPage: Boolean!
+  hasPreviousPage: Boolean!
+}
+
+enum UnderwritingCaseStatus
+  @join__type(graph: UNDERWRITING)
+{
+  DRAFT @join__enumValue(graph: UNDERWRITING)
+  SUBMITTED @join__enumValue(graph: UNDERWRITING)
+  ASSESSING @join__enumValue(graph: UNDERWRITING)
+  PENDING_INFORMATION @join__enumValue(graph: UNDERWRITING)
+  REFERRED @join__enumValue(graph: UNDERWRITING)
+  COMPLETED @join__enumValue(graph: UNDERWRITING)
+  CANCELLED @join__enumValue(graph: UNDERWRITING)
+}
+
+type UnderwritingCondition
+  @join__type(graph: UNDERWRITING)
+{
+  id: UUID!
+  conditionType: ConditionType!
+  code: String!
+  description: String!
+  metadata: [KeyValue!]!
+}
+
+type UnderwritingDecision
+  @join__type(graph: UNDERWRITING)
+{
+  """The underwriter, for a MANUAL decision."""
+  decidedBy: String
+
+  """The underwriter's note. Requires underwriting:review."""
+  note: String
+  id: UUID!
+  underwritingCaseId: UUID!
+  assessmentId: UUID
+  decisionType: DecisionType!
+  decisionSource: DecisionSource!
+  reasonCodes: [String!]!
+  requestedItems: [String!]!
+  decidedAt: DateTime!
+  conditions: [UnderwritingCondition!]!
+}
+
+input UnderwritingInsuredRiskInput
+  @join__type(graph: UNDERWRITING)
+{
+  reference: String!
+  dateOfBirth: LocalDate
+  gender: String
+  smoker: Boolean
+  occupationClass: Int
+  heightCm: Decimal
+  weightKg: Decimal
+  countryOfResidence: String
+  medicalDeclaration: MedicalDeclarationInput
+}
+
+type UnderwritingReferral
+  @join__type(graph: UNDERWRITING)
+{
+  id: UUID!
+  underwritingCaseId: UUID!
+  assessmentId: UUID
+  referralReason: String!
+  reasonCodes: [String!]!
+  assignedUnderwriterId: String
+  assignedBy: String
+  reviewStatus: ReferralReviewStatus!
+  referredAt: DateTime!
+  assignedAt: DateTime
+  completedAt: DateTime
+}
+
+type UnderwritingRule
+  @join__type(graph: UNDERWRITING)
+{
+  """Rules run in ascending priority."""
+  priority: Int!
+  id: UUID
+  code: String!
+  name: String!
+  description: String
+  ruleType: RuleType!
+  parameters: RuleParameters!
+  isActive: Boolean!
+}
+
+input UnderwritingRuleInput
+  @join__type(graph: UNDERWRITING)
+{
+  code: String!
+  name: String!
+  ruleType: RuleType!
+  priority: Int!
+  parameters: RuleParametersInput!
+  description: String
+  isActive: Boolean! = true
+}
+
+"""
+A versioned set of underwriting rules for a product, or the tenant's default (productId null).
+"""
+type UnderwritingRuleSet
+  @join__type(graph: UNDERWRITING)
+{
+  """Recorded on every assessment that used this rule set."""
+  version: String!
+
+  """The built-in default (default-1), used when no rule set is in force."""
+  isBuiltIn: Boolean!
+  id: UUID
+  productId: UUID
+  versionNumber: Int!
+  name: String!
+  description: String
+  status: RuleSetStatus!
+  effectiveFrom: DateTime
+  effectiveTo: DateTime
+  createdAt: DateTime
+  createdBy: String
+  rules: [UnderwritingRule!]!
+}
+
+input UpdateApplicationInput
+  @join__type(graph: QUOTATION)
+{
+  applicationId: UUID!
+  applicant: ApplicantInput
+  insuredParties: [InsuredPartyInput!]
+  documents: [ApplicationDocumentInput!]
 }
 
 input UpdateBenefitInput
@@ -1201,10 +2580,19 @@ scalar UUID
   @join__type(graph: CUSTOMER)
   @join__type(graph: IDENTITY)
   @join__type(graph: PRODUCT)
+  @join__type(graph: QUOTATION)
+  @join__type(graph: UNDERWRITING)
   @specifiedBy(url: "https://scalars.graphql.org/chillicream/uuid.html")
 
 input VerifyEmailInput
   @join__type(graph: IDENTITY)
 {
   token: String!
+}
+
+input WithdrawApplicationInput
+  @join__type(graph: QUOTATION)
+{
+  applicationId: UUID!
+  reason: String
 }

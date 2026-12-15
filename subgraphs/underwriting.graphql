@@ -1,0 +1,552 @@
+schema
+  @link(
+    url: "https://specs.apollo.dev/federation/v2.6"
+    import: ["@key", "@tag", "FieldSet"]
+  ) {
+  query: Query
+  mutation: Mutation
+}
+
+type Query {
+  underwritingCase(id: UUID!): UnderwritingCase @cost(weight: "10")
+  underwritingCases(
+    filter: UnderwritingCaseFilterInput
+    pagination: PaginationInput
+  ): UnderwritingCasePage! @cost(weight: "10")
+  riskAssessment(id: UUID!): RiskAssessment @cost(weight: "10")
+  underwritingDecision(id: UUID!): UnderwritingDecision @cost(weight: "10")
+  underwritingRuleSet(id: UUID!): UnderwritingRuleSet @cost(weight: "10")
+  underwritingRuleSets(
+    productId: UUID
+    includeTenantDefault: Boolean! = true
+    status: RuleSetStatus
+  ): [UnderwritingRuleSet!]! @cost(weight: "10")
+  underwritingRuleSetInForce(productId: UUID!): UnderwritingRuleSet!
+    @cost(weight: "10")
+  _service: _Service!
+  _entities(representations: [_Any!]!): [_Entity]! @cost(weight: "10")
+}
+
+type Mutation {
+  submitUnderwritingRequest(input: SubmitUnderwritingRequestInput!): UnderwritingCase!
+    @cost(weight: "10")
+  reassessUnderwritingCase(input: ReassessUnderwritingCaseInput!): RiskAssessment!
+    @cost(weight: "10")
+  assignUnderwriter(input: AssignUnderwriterInput!): UnderwritingReferral!
+    @cost(weight: "10")
+  submitManualUnderwritingDecision(input: ManualUnderwritingDecisionInput!): UnderwritingDecision!
+    @cost(weight: "10")
+  requestAdditionalInformation(input: RequestAdditionalInformationInput!): UnderwritingCase!
+    @cost(weight: "10")
+  cancelUnderwritingCase(id: UUID!, reason: String): UnderwritingCase!
+    @cost(weight: "10")
+  createUnderwritingRuleSet(input: CreateUnderwritingRuleSetInput!): UnderwritingRuleSet!
+    @cost(weight: "10")
+  activateUnderwritingRuleSet(id: UUID!, effectiveFrom: DateTime): UnderwritingRuleSet!
+    @cost(weight: "10")
+  retireUnderwritingRuleSet(id: UUID!): UnderwritingRuleSet! @cost(weight: "10")
+}
+
+"This type provides a field named sdl: String! which exposes the SDL of the service's schema. This SDL (schema definition language) is a printed version of the service's schema including the annotations of federation directives. This SDL does not include the additions of the federation spec."
+type _Service {
+  sdl: String!
+}
+
+type ApplicationSnapshot {
+  "False for event-created cases: no per-insured details were submitted."
+  hasRiskDetails: Boolean!
+  productVersionId: UUID
+  planId: UUID
+  currency: String
+  sumInsured: Decimal
+  totalPremium: Decimal
+  coverageStartDate: LocalDate
+  coverageEndDate: LocalDate
+  coverageCodes: [String!]!
+  insuredPartyCount: Int!
+  insureds: [InsuredRiskProfile!]!
+}
+
+type AssessmentRuleResult {
+  "Input references and thresholds (not personal values)."
+  details: [KeyValue!]!
+  id: UUID!
+  ruleId: UUID
+  ruleCode: String!
+  ruleType: RuleType!
+  ruleVersion: String!
+  result: RuleResult!
+  resultCode: String!
+  score: Int!
+  evaluatedAt: DateTime!
+}
+
+type CaseSnapshot {
+  "Assessments record the snapshot version they ran on."
+  version: Int!
+  channel: SubmissionChannel!
+  data: ApplicationSnapshot!
+  receivedBy: String
+  receivedAt: DateTime!
+}
+
+type InsuredRiskProfile {
+  reference: String!
+  dateOfBirth: LocalDate
+  gender: String
+  smoker: Boolean
+  occupationClass: Int
+  heightCm: Decimal
+  weightKg: Decimal
+  countryOfResidence: String
+  medicalDeclaration: MedicalDeclaration
+  bodyMassIndex: Decimal
+}
+
+type KeyValue {
+  key: String!
+  value: String!
+}
+
+type MedicalDeclaration {
+  completed: Boolean!
+  conditions: [String!]!
+}
+
+"One execution of the underwriting rules on one snapshot version, with the rule set version used."
+type RiskAssessment {
+  "The decision the rules recommended."
+  outcome: DecisionType!
+  "What each rule concluded, in execution order."
+  ruleResults: [AssessmentRuleResult!]!
+  id: UUID!
+  underwritingCaseId: UUID!
+  assessmentNumber: Int!
+  snapshotVersion: Int!
+  ruleSetId: UUID
+  ruleSetVersion: String!
+  riskScore: Decimal!
+  riskLevel: RiskLevel!
+  status: AssessmentStatus!
+  evaluatedAt: DateTime!
+  completedAt: DateTime
+}
+
+type RuleParameters {
+  maxAge: Int
+  minAge: Int
+  requiredItems: [String!]
+  declineConditions: [String!]
+  referConditions: [String!]
+  excludeConditions: [String!]
+  referUnlistedConditions: Boolean
+  autoApprovalLimit: Decimal
+  maximumLimit: Decimal
+  loadingPercent: Decimal
+  referSmokers: Boolean
+  referAboveClass: Int
+  declineAboveClass: Int
+  minBmi: Decimal
+  maxBmi: Decimal
+  maxInsureds: Int
+  scoreWeight: Int
+}
+
+"The underwriting of one attempt at insuring a quotation: assessments, decisions, referral and history."
+type UnderwritingCase @key(fields: "id") {
+  "1 for the quotation's first case, then 2, 3... Earlier attempts stay queryable."
+  attemptNumber: Int!
+  "API (full risk details) or EVENT (Quotation's ApplicationSubmitted: no personal data)."
+  channel: SubmissionChannel!
+  "The latest risk assessment."
+  currentAssessment: RiskAssessment
+  "The current decision. Earlier ones are in decisions."
+  decision: UnderwritingDecision
+  "Every decision, oldest first. Decisions are never changed: a new one supersedes."
+  decisions: [UnderwritingDecision!]!
+  "Every assessment, oldest first."
+  assessments: [RiskAssessment!]!
+  "The open referral to a human underwriter, else the latest one."
+  referral: UnderwritingReferral
+  "Audit trail: status changes and actions, with the actor."
+  history: [UnderwritingCaseHistoryEntry!]!
+  "The risk information the current assessment used. Sensitive: requires underwriting:review; reads are audited."
+  currentSnapshot: CaseSnapshot!
+  "Every version of the risk information, oldest first. Sensitive: requires underwriting:review; reads are audited."
+  snapshots: [CaseSnapshot!]!
+  id: UUID!
+  tenantId: UUID!
+  quotationId: UUID!
+  applicationId: UUID
+  applicationNumber: String
+  customerId: UUID!
+  productId: UUID!
+  status: UnderwritingCaseStatus!
+  currentAssessmentId: UUID
+  currentDecisionId: UUID
+  submittedAt: DateTime!
+  completedAt: DateTime
+  createdBy: String
+  referrals: [UnderwritingReferral!]!
+}
+
+type UnderwritingCaseHistoryEntry {
+  id: UUID!
+  fromStatus: UnderwritingCaseStatus
+  toStatus: UnderwritingCaseStatus!
+  action: String!
+  actorId: String
+  note: String
+  occurredAt: DateTime!
+}
+
+type UnderwritingCasePage {
+  items: [UnderwritingCase!]!
+  page: Int!
+  pageSize: Int!
+  totalCount: Int!
+  totalPages: Int!
+  hasNextPage: Boolean!
+  hasPreviousPage: Boolean!
+}
+
+type UnderwritingCondition {
+  id: UUID!
+  conditionType: ConditionType!
+  code: String!
+  description: String!
+  metadata: [KeyValue!]!
+}
+
+type UnderwritingDecision {
+  "The underwriter, for a MANUAL decision."
+  decidedBy: String
+  "The underwriter's note. Requires underwriting:review."
+  note: String
+  id: UUID!
+  underwritingCaseId: UUID!
+  assessmentId: UUID
+  decisionType: DecisionType!
+  decisionSource: DecisionSource!
+  reasonCodes: [String!]!
+  requestedItems: [String!]!
+  decidedAt: DateTime!
+  conditions: [UnderwritingCondition!]!
+}
+
+type UnderwritingReferral {
+  id: UUID!
+  underwritingCaseId: UUID!
+  assessmentId: UUID
+  referralReason: String!
+  reasonCodes: [String!]!
+  assignedUnderwriterId: String
+  assignedBy: String
+  reviewStatus: ReferralReviewStatus!
+  referredAt: DateTime!
+  assignedAt: DateTime
+  completedAt: DateTime
+}
+
+type UnderwritingRule {
+  "Rules run in ascending priority."
+  priority: Int!
+  id: UUID
+  code: String!
+  name: String!
+  description: String
+  ruleType: RuleType!
+  parameters: RuleParameters!
+  isActive: Boolean!
+}
+
+"A versioned set of underwriting rules for a product, or the tenant's default (productId null)."
+type UnderwritingRuleSet {
+  "Recorded on every assessment that used this rule set."
+  version: String!
+  "The built-in default (default-1), used when no rule set is in force."
+  isBuiltIn: Boolean!
+  id: UUID
+  productId: UUID
+  versionNumber: Int!
+  name: String!
+  description: String
+  status: RuleSetStatus!
+  effectiveFrom: DateTime
+  effectiveTo: DateTime
+  createdAt: DateTime
+  createdBy: String
+  rules: [UnderwritingRule!]!
+}
+
+"Union of all types that key directive applied. This information is needed by the Apollo federation gateway."
+union _Entity = UnderwritingCase
+
+input ApplicationSnapshotInput {
+  coverageStartDate: LocalDate
+  coverageEndDate: LocalDate
+  sumInsured: Decimal
+  totalPremium: Decimal
+  currency: String
+  productVersionId: UUID
+  planId: UUID
+  coverageCodes: [String!]
+  insuredPartyCount: Int
+  insureds: [UnderwritingInsuredRiskInput!]
+}
+
+input AssignUnderwriterInput {
+  underwritingCaseId: UUID!
+  underwriterId: String
+}
+
+input ConditionInput {
+  type: ConditionType!
+  code: String!
+  description: String!
+  metadata: [KeyValueInput!]
+}
+
+input CreateUnderwritingRuleSetInput {
+  name: String!
+  rules: [UnderwritingRuleInput!]!
+  productId: UUID
+  description: String
+}
+
+input KeyValueInput {
+  key: String!
+  value: String!
+}
+
+input ManualUnderwritingDecisionInput {
+  underwritingCaseId: UUID!
+  decisionType: DecisionType!
+  reasonCodes: [String!]
+  conditions: [ConditionInput!]
+  requestedItems: [String!]
+  note: String
+}
+
+input MedicalDeclarationInput {
+  completed: Boolean!
+  conditions: [String!]
+}
+
+input PaginationInput {
+  page: Int! = 1
+  pageSize: Int! = 20
+}
+
+input ReassessUnderwritingCaseInput {
+  underwritingCaseId: UUID!
+  applicationSnapshot: ApplicationSnapshotInput
+}
+
+input RequestAdditionalInformationInput {
+  underwritingCaseId: UUID!
+  requestedItems: [String!]!
+  reasonCodes: [String!]
+  note: String
+}
+
+"Parameters of a rule; set the ones its ruleType uses."
+input RuleParametersInput {
+  maxAge: Int
+  minAge: Int
+  requiredItems: [String!]
+  declineConditions: [String!]
+  referConditions: [String!]
+  excludeConditions: [String!]
+  referUnlistedConditions: Boolean
+  autoApprovalLimit: Decimal
+  maximumLimit: Decimal
+  loadingPercent: Decimal
+  referSmokers: Boolean
+  referAboveClass: Int
+  declineAboveClass: Int
+  minBmi: Decimal
+  maxBmi: Decimal
+  maxInsureds: Int
+  scoreWeight: Int
+}
+
+input SubmitUnderwritingRequestInput {
+  quotationId: UUID!
+  customerId: UUID!
+  productId: UUID!
+  applicationSnapshot: ApplicationSnapshotInput!
+  idempotencyKey: String!
+  applicationId: UUID
+  applicationNumber: String
+}
+
+input UnderwritingCaseFilterInput {
+  status: UnderwritingCaseStatus
+  quotationId: UUID
+  applicationId: UUID
+  customerId: UUID
+  productId: UUID
+  assignedUnderwriterId: String
+  unassignedOnly: Boolean
+}
+
+input UnderwritingInsuredRiskInput {
+  reference: String!
+  dateOfBirth: LocalDate
+  gender: String
+  smoker: Boolean
+  occupationClass: Int
+  heightCm: Decimal
+  weightKg: Decimal
+  countryOfResidence: String
+  medicalDeclaration: MedicalDeclarationInput
+}
+
+input UnderwritingRuleInput {
+  code: String!
+  name: String!
+  ruleType: RuleType!
+  priority: Int!
+  parameters: RuleParametersInput!
+  description: String
+  isActive: Boolean! = true
+}
+
+"Defines when a policy shall be executed."
+enum ApplyPolicy {
+  "Before the resolver was executed."
+  BEFORE_RESOLVER
+  "After the resolver was executed."
+  AFTER_RESOLVER
+  "The policy is applied in the validation step before the execution."
+  VALIDATION
+}
+
+enum AssessmentStatus {
+  COMPLETED
+}
+
+enum ConditionType {
+  EXCLUSION
+  PREMIUM_LOADING
+  REDUCED_COVERAGE
+  ADDITIONAL_DOCUMENTATION
+}
+
+enum DecisionSource {
+  AUTOMATED
+  MANUAL
+}
+
+enum DecisionType {
+  APPROVED
+  APPROVED_WITH_CONDITIONS
+  DECLINED
+  MORE_INFORMATION_REQUIRED
+  REFERRED
+}
+
+enum ReferralReviewStatus {
+  PENDING_ASSIGNMENT
+  ASSIGNED
+  COMPLETED
+  WITHDRAWN
+}
+
+enum RiskLevel {
+  LOW
+  MODERATE
+  HIGH
+  VERY_HIGH
+}
+
+enum RuleResult {
+  PASS
+  NOT_APPLICABLE
+  CONDITION
+  REFER
+  MORE_INFORMATION
+  DECLINE
+}
+
+enum RuleSetStatus {
+  DRAFT
+  ACTIVE
+  RETIRED
+}
+
+enum RuleType {
+  RISK_DETAILS_PRESENT
+  REQUIRED_INFORMATION
+  MAXIMUM_AGE
+  MINIMUM_AGE
+  MEDICAL_CONDITION
+  COVERAGE_LIMIT
+  SMOKER
+  OCCUPATION_CLASS
+  BODY_MASS_INDEX
+  INSURED_COUNT
+}
+
+enum SubmissionChannel {
+  API
+  EVENT
+}
+
+enum UnderwritingCaseStatus {
+  DRAFT
+  SUBMITTED
+  ASSESSING
+  PENDING_INFORMATION
+  REFERRED
+  COMPLETED
+  CANCELLED
+}
+
+"The _Any scalar is used to pass representations of entities from external services into the root _entities field for execution. Validation of the _Any scalar is done by matching the __typename and @external fields defined in the schema."
+scalar _Any
+
+"The `DateTime` scalar type represents a date and time with time zone offset information."
+scalar DateTime
+  @specifiedBy(url: "https://scalars.graphql.org/chillicream/date-time.html")
+
+"The `Decimal` scalar type represents a decimal floating-point number with high precision."
+scalar Decimal
+  @specifiedBy(url: "https://scalars.graphql.org/chillicream/decimal.html")
+
+"Scalar representing a set of fields."
+scalar FieldSet
+
+"The `LocalDate` scalar type represents a date without time or time zone information."
+scalar LocalDate
+  @specifiedBy(url: "https://scalars.graphql.org/chillicream/local-date.html")
+
+"The `UUID` scalar type represents a Universally Unique Identifier (UUID) as defined by RFC 9562."
+scalar UUID
+  @specifiedBy(url: "https://scalars.graphql.org/chillicream/uuid.html")
+
+"The purpose of the `cost` directive is to define a `weight` for GraphQL types, fields, and arguments. Static analysis can use these weights when calculating the overall cost of a query or response."
+directive @cost(
+  "The `weight` argument defines what value to add to the overall cost for every appearance, or possible appearance, of a type, field, argument, etc."
+  weight: String!
+) on
+  | SCALAR
+  | OBJECT
+  | FIELD_DEFINITION
+  | ARGUMENT_DEFINITION
+  | ENUM
+  | INPUT_FIELD_DEFINITION
+
+"Used to indicate a combination of fields that can be used to uniquely identify and fetch an object or interface."
+directive @key(fields: FieldSet!, resolvable: Boolean = true) repeatable on
+  | OBJECT
+  | INTERFACE
+
+"Links definitions within the document to external schemas."
+directive @link(
+  "Gets imported specification url."
+  url: String!
+  "Gets optional list of imported element names."
+  import: [String!]
+) repeatable on SCHEMA
