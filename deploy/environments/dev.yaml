@@ -5,10 +5,13 @@
 #                                             ├──► http://customer:8080/graphql
 #                                             ├──► http://product:8080/graphql
 #                                             ├──► http://quotation:8080/graphql
-#                                             └──► http://underwriting:8080/graphql
+#                                             ├──► http://underwriting:8080/graphql
+#                                             ├──► http://policy:8080/graphql
+#                                             ├──► http://billing:8080/graphql
+#                                             └──► http://claims:8080/graphql
 #
 # The gateway is the only service published outside: hostPort 80 on the ECS instance (open in its security
-# group). Identity, Customer, Product, Quotation and Underwriting have no public port; the gateway reaches them by their ECS Service Connect
+# group). Identity, Customer, Product, Quotation, Underwriting, Policy, Billing and Claims have no public port; the gateway reaches them by their ECS Service Connect
 # names. Each URL below fills override_subgraph_url in router/router.yaml, so the supergraph's routing_url
 # (host.docker.internal, for local runs) is never used here.
 #
@@ -27,5 +30,8 @@ container:
     PRODUCT_SUBGRAPH_URL: http://product:8080/graphql
     QUOTATION_SUBGRAPH_URL: http://quotation:8080/graphql
     UNDERWRITING_SUBGRAPH_URL: http://underwriting:8080/graphql
+    POLICY_SUBGRAPH_URL: http://policy:8080/graphql
+    BILLING_SUBGRAPH_URL: http://billing:8080/graphql
+    CLAIMS_SUBGRAPH_URL: http://claims:8080/graphql
     # Browser origin allowed by CORS. Set it to the deployed frontend's URL once it exists.
     FRONTEND_ORIGIN: http://localhost:3000

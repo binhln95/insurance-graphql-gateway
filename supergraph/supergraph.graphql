@@ -53,6 +53,13 @@ input ActivateCustomerInput
   customerId: UUID!
 }
 
+input ActivatePolicyInput
+  @join__type(graph: POLICY)
+{
+  policyId: UUID!
+  paymentReference: String
+}
+
 input AddBenefitInput
   @join__type(graph: PRODUCT)
 {
@@ -116,6 +123,16 @@ input AddPlanInput
   name: String!
   description: String
   annualLimit: Decimal
+}
+
+input AddPolicyDocumentInput
+  @join__type(graph: POLICY)
+{
+  policyId: UUID!
+  documentType: String!
+  storageKey: String!
+  fileName: String!
+  generatedAt: DateTime
 }
 
 type Address
@@ -295,20 +312,37 @@ type ApplicationStatusHistory
 
 """Defines when a policy shall be executed."""
 enum ApplyPolicy
+  @join__type(graph: BILLING)
+  @join__type(graph: CLAIMS)
   @join__type(graph: CUSTOMER)
   @join__type(graph: IDENTITY)
+  @join__type(graph: POLICY)
   @join__type(graph: PRODUCT)
   @join__type(graph: QUOTATION)
   @join__type(graph: UNDERWRITING)
 {
   """Before the resolver was executed."""
-  BEFORE_RESOLVER @join__enumValue(graph: CUSTOMER) @join__enumValue(graph: IDENTITY) @join__enumValue(graph: PRODUCT) @join__enumValue(graph: QUOTATION) @join__enumValue(graph: UNDERWRITING)
+  BEFORE_RESOLVER @join__enumValue(graph: BILLING) @join__enumValue(graph: CLAIMS) @join__enumValue(graph: CUSTOMER) @join__enumValue(graph: IDENTITY) @join__enumValue(graph: POLICY) @join__enumValue(graph: PRODUCT) @join__enumValue(graph: QUOTATION) @join__enumValue(graph: UNDERWRITING)
 
   """After the resolver was executed."""
-  AFTER_RESOLVER @join__enumValue(graph: CUSTOMER) @join__enumValue(graph: IDENTITY) @join__enumValue(graph: PRODUCT) @join__enumValue(graph: QUOTATION) @join__enumValue(graph: UNDERWRITING)
+  AFTER_RESOLVER @join__enumValue(graph: BILLING) @join__enumValue(graph: CLAIMS) @join__enumValue(graph: CUSTOMER) @join__enumValue(graph: IDENTITY) @join__enumValue(graph: POLICY) @join__enumValue(graph: PRODUCT) @join__enumValue(graph: QUOTATION) @join__enumValue(graph: UNDERWRITING)
 
   """The policy is applied in the validation step before the execution."""
-  VALIDATION @join__enumValue(graph: CUSTOMER) @join__enumValue(graph: IDENTITY) @join__enumValue(graph: PRODUCT) @join__enumValue(graph: QUOTATION) @join__enumValue(graph: UNDERWRITING)
+  VALIDATION @join__enumValue(graph: BILLING) @join__enumValue(graph: CLAIMS) @join__enumValue(graph: CUSTOMER) @join__enumValue(graph: IDENTITY) @join__enumValue(graph: POLICY) @join__enumValue(graph: PRODUCT) @join__enumValue(graph: QUOTATION) @join__enumValue(graph: UNDERWRITING)
+}
+
+input ApproveClaimInput
+  @join__type(graph: CLAIMS)
+{
+  claimId: UUID!
+  reason: String!
+  approvedAmount: Decimal
+}
+
+input ApproveEndorsementInput
+  @join__type(graph: POLICY)
+{
+  endorsementId: UUID!
 }
 
 input ApproveProductVersionInput
@@ -316,6 +350,12 @@ input ApproveProductVersionInput
 {
   versionId: UUID!
   comment: String
+}
+
+input ApproveRenewalInput
+  @join__type(graph: POLICY)
+{
+  renewalId: UUID!
 }
 
 type AssessmentRuleResult
@@ -338,6 +378,13 @@ enum AssessmentStatus
   @join__type(graph: UNDERWRITING)
 {
   COMPLETED @join__enumValue(graph: UNDERWRITING)
+}
+
+input AssignClaimAssessorInput
+  @join__type(graph: CLAIMS)
+{
+  claimId: UUID!
+  assessorId: UUID!
 }
 
 input AssignUnderwriterInput
@@ -397,6 +444,15 @@ type AuthPayload
   tokenType: String!
 }
 
+type BeneficiaryValues
+  @join__type(graph: POLICY)
+{
+  fullName: String!
+  relationship: String!
+  allocationPercentage: Decimal!
+  identificationNumber: String
+}
+
 type Benefit
   @join__type(graph: PRODUCT)
 {
@@ -440,6 +496,21 @@ input BenefitRefInput
   benefitId: UUID!
 }
 
+input CancelPaymentInput
+  @join__type(graph: BILLING)
+{
+  paymentId: UUID!
+  reason: String!
+}
+
+input CancelPolicyInput
+  @join__type(graph: POLICY)
+{
+  policyId: UUID!
+  cancellationReason: String!
+  effectiveDate: LocalDate!
+}
+
 input CancelQuotationInput
   @join__type(graph: QUOTATION)
 {
@@ -473,6 +544,280 @@ input CheckEligibilityInput
   dateOfBirth: LocalDate
   countryOfResidence: String
   asOf: LocalDate
+}
+
+"""
+A request for compensation after an insured incident, with its documents, assessments, decisions and history.
+"""
+type Claim
+  @join__type(graph: CLAIMS, key: "id")
+{
+  """Human-readable business identifier, e.g. CLM-2027-000042."""
+  claimNumber: String!
+
+  """Configured claim type code, e.g. VEHICLE_DAMAGE."""
+  claimType: String!
+
+  """Changes only through the workflow mutations, never directly."""
+  status: ClaimStatus!
+
+  """Requested by the claimant, in major units."""
+  claimedAmount: Decimal!
+
+  """Set when the claim is approved."""
+  approvedAmount: Decimal
+
+  """Evidence asked for while the claim is PENDING_DOCUMENTS."""
+  requestedDocumentTypes: [String!]!
+
+  """
+  Whether the policy covered the incident date, as Policy reported it. Null until checked.
+  """
+  policyCheck: ClaimPolicyCheck
+
+  """Oldest first. Customers do not see assessors' notes."""
+  assessments: [ClaimAssessment!]!
+
+  """Every status transition: who, when and why. Oldest first."""
+  history: [ClaimStatusHistoryEntry!]!
+
+  """The settlement and its payout, once the approved claim is being paid."""
+  settlement: ClaimSettlement
+  id: UUID!
+  tenantId: UUID!
+  customerId: UUID!
+  policyId: UUID!
+  incidentDate: DateTime!
+  incidentDescription: String!
+  currency: String!
+  submittedAt: DateTime!
+  submittedBy: UUID!
+  assessorId: UUID
+  settlementId: UUID
+  documents: [ClaimDocument!]!
+  decisions: [ClaimDecision!]!
+}
+
+"""
+Immutable once submitted; a correction is a new assessment and the previous one becomes SUPERSEDED.
+"""
+type ClaimAssessment
+  @join__type(graph: CLAIMS)
+{
+  id: UUID!
+  claimId: UUID!
+  assessmentNumber: Int!
+  assessorId: UUID!
+  assessedAmount: Decimal!
+  deductibleAmount: Decimal!
+  recommendedAmount: Decimal!
+  currency: String!
+  recommendation: ClaimAssessmentRecommendation!
+  assessmentNotes: String
+  status: ClaimAssessmentStatus!
+  assessedAt: DateTime!
+}
+
+enum ClaimAssessmentRecommendation
+  @join__type(graph: CLAIMS)
+{
+  APPROVE @join__enumValue(graph: CLAIMS)
+  REJECT @join__enumValue(graph: CLAIMS)
+}
+
+enum ClaimAssessmentStatus
+  @join__type(graph: CLAIMS)
+{
+  SUBMITTED @join__enumValue(graph: CLAIMS)
+  SUPERSEDED @join__enumValue(graph: CLAIMS)
+}
+
+type ClaimDecision
+  @join__type(graph: CLAIMS)
+{
+  """When the policy check the decision relied on was taken."""
+  policyCheckedAt: DateTime
+  id: UUID!
+  claimId: UUID!
+  decision: ClaimDecisionOutcome!
+  assessmentId: UUID
+  assessmentNumber: Int
+  approvedAmount: Decimal
+  reasonCode: String
+  decisionReason: String!
+  decidedBy: UUID!
+  decidedAt: DateTime!
+}
+
+enum ClaimDecisionOutcome
+  @join__type(graph: CLAIMS)
+{
+  APPROVED @join__enumValue(graph: CLAIMS)
+  REJECTED @join__enumValue(graph: CLAIMS)
+  MORE_INFORMATION_REQUIRED @join__enumValue(graph: CLAIMS)
+}
+
+type ClaimDocument
+  @join__type(graph: CLAIMS)
+{
+  """Bytes, measured in storage when the upload was completed."""
+  fileSize: Long
+  id: UUID!
+  claimId: UUID!
+  documentType: String!
+  fileName: String!
+  contentType: String!
+  verificationStatus: ClaimDocumentVerificationStatus!
+  uploadedBy: UUID!
+  requestedAt: DateTime!
+  uploadedAt: DateTime
+  verifiedBy: UUID
+  verifiedAt: DateTime
+  rejectionReason: String
+}
+
+type ClaimDocumentDownload
+  @join__type(graph: CLAIMS)
+{
+  documentId: UUID!
+  fileName: String!
+  url: String!
+  expiresAt: DateTime!
+}
+
+"""
+PUT the file to uploadUrl with the header Content-Type: <contentType> before expiresAt, then call completeClaimDocumentUpload.
+"""
+type ClaimDocumentUpload
+  @join__type(graph: CLAIMS)
+{
+  document: ClaimDocument!
+  uploadUrl: String!
+  contentType: String!
+  expiresAt: DateTime!
+}
+
+enum ClaimDocumentVerificationStatus
+  @join__type(graph: CLAIMS)
+{
+  PENDING_UPLOAD @join__enumValue(graph: CLAIMS)
+  UPLOADED @join__enumValue(graph: CLAIMS)
+  VERIFIED @join__enumValue(graph: CLAIMS)
+  REJECTED @join__enumValue(graph: CLAIMS)
+}
+
+input ClaimFilterInput
+  @join__type(graph: CLAIMS)
+{
+  customerId: UUID
+  policyId: UUID
+  status: ClaimStatus
+  claimType: String
+  assessorId: UUID
+  submittedFrom: DateTime
+  submittedTo: DateTime
+}
+
+type ClaimPage
+  @join__type(graph: CLAIMS)
+{
+  items: [Claim!]!
+  page: Int!
+  pageSize: Int!
+  totalCount: Int!
+  totalPages: Int!
+  hasNextPage: Boolean!
+  hasPreviousPage: Boolean!
+}
+
+type ClaimPolicyCheck
+  @join__type(graph: CLAIMS)
+{
+  """
+  The incident date in the policy's time zone, as compared with its term.
+  """
+  incidentDate: LocalDate!
+
+  """
+  Why the incident is not covered: POLICY_NOT_IN_FORCE, INCIDENT_OUTSIDE_POLICY_TERM, INCIDENT_AFTER_CANCELLATION, POLICY_SUSPENDED_AT_INCIDENT or INCIDENT_AFTER_LAPSE.
+  """
+  ineligibilityCode: String
+  policyNumber: String!
+  policyStatus: String!
+  effectiveDate: LocalDate!
+  expirationDate: LocalDate!
+  cancellationEffectiveDate: LocalDate
+  coverageCodes: [String!]!
+  eligible: Boolean!
+  checkedAt: DateTime!
+}
+
+"""
+The approved amount owed for a claim and the state of its payout, executed by the Payment service.
+"""
+type ClaimSettlement
+  @join__type(graph: CLAIMS, key: "id")
+{
+  """How many times the payout was requested."""
+  payoutAttempt: Int!
+
+  """The Payment service's reference for the payout."""
+  paymentReference: String
+  id: UUID!
+  tenantId: UUID!
+  claimId: UUID!
+  claimNumber: String!
+  settlementNumber: String!
+  settlementAmount: Decimal!
+  currency: String!
+  payeeReference: String!
+  status: ClaimSettlementStatus!
+  lastFailureCode: String
+  createdAt: DateTime!
+  createdBy: UUID!
+  requestedAt: DateTime!
+  paidAt: DateTime
+}
+
+enum ClaimSettlementStatus
+  @join__type(graph: CLAIMS)
+{
+  PAYOUT_REQUESTED @join__enumValue(graph: CLAIMS)
+  PAYOUT_FAILED @join__enumValue(graph: CLAIMS)
+  PAID @join__enumValue(graph: CLAIMS)
+}
+
+enum ClaimStatus
+  @join__type(graph: CLAIMS)
+{
+  SUBMITTED @join__enumValue(graph: CLAIMS)
+  UNDER_REVIEW @join__enumValue(graph: CLAIMS)
+  PENDING_DOCUMENTS @join__enumValue(graph: CLAIMS)
+  UNDER_ASSESSMENT @join__enumValue(graph: CLAIMS)
+  APPROVED @join__enumValue(graph: CLAIMS)
+  REJECTED @join__enumValue(graph: CLAIMS)
+  PENDING_PAYOUT @join__enumValue(graph: CLAIMS)
+  SETTLED @join__enumValue(graph: CLAIMS)
+  WITHDRAWN @join__enumValue(graph: CLAIMS)
+}
+
+type ClaimStatusHistoryEntry
+  @join__type(graph: CLAIMS)
+{
+  id: UUID!
+  claimId: UUID!
+  previousStatus: ClaimStatus
+  newStatus: ClaimStatus!
+  changedBy: UUID!
+  reason: String
+  createdAt: DateTime!
+}
+
+input CompleteClaimDocumentUploadInput
+  @join__type(graph: CLAIMS)
+{
+  claimId: UUID!
+  documentId: UUID!
 }
 
 input ConditionInput
@@ -587,10 +932,47 @@ input CoverageTermsInput
   exclusions: [String!]
 }
 
+type CoverageValues
+  @join__type(graph: POLICY)
+{
+  coverageCode: String!
+  coverageName: String
+  sumInsured: Decimal
+  premiumAmount: Decimal
+}
+
 input CreateApplicationInput
   @join__type(graph: QUOTATION)
 {
   quotationId: UUID!
+}
+
+input CreateClaimSettlementInput
+  @join__type(graph: CLAIMS)
+{
+  claimId: UUID!
+  payeeReference: String!
+}
+
+input CreateEndorsementInput
+  @join__type(graph: POLICY)
+{
+  policyId: UUID!
+  endorsementType: EndorsementType!
+  effectiveDate: LocalDate!
+  reason: String!
+  changes: EndorsementChangesInput!
+}
+
+input CreatePaymentInput
+  @join__type(graph: BILLING)
+{
+  policyId: UUID!
+  customerId: UUID!
+  amount: Decimal!
+  currency: String!
+  idempotencyKey: String!
+  description: String
 }
 
 input CreatePricingRuleSetInput
@@ -638,6 +1020,15 @@ input CreateQuotationInput
   customerId: UUID!
   terms: QuotationTermsInput!
   clientRequestId: String
+}
+
+input CreateRenewalInput
+  @join__type(graph: POLICY)
+{
+  policyId: UUID!
+  premiumAmount: Decimal
+  effectiveDate: LocalDate
+  expirationDate: LocalDate
 }
 
 input CreateUnderwritingRuleSetInput
@@ -753,8 +1144,11 @@ enum CustomerType
 The `DateTime` scalar type represents a date and time with time zone offset information.
 """
 scalar DateTime
+  @join__type(graph: BILLING)
+  @join__type(graph: CLAIMS)
   @join__type(graph: CUSTOMER)
   @join__type(graph: IDENTITY)
+  @join__type(graph: POLICY)
   @join__type(graph: PRODUCT)
   @join__type(graph: QUOTATION)
   @join__type(graph: UNDERWRITING)
@@ -771,6 +1165,9 @@ input DeactivateCustomerInput
 The `Decimal` scalar type represents a decimal floating-point number with high precision.
 """
 scalar Decimal
+  @join__type(graph: BILLING)
+  @join__type(graph: CLAIMS)
+  @join__type(graph: POLICY)
   @join__type(graph: PRODUCT)
   @join__type(graph: QUOTATION)
   @join__type(graph: UNDERWRITING)
@@ -791,6 +1188,13 @@ enum DecisionType
   DECLINED @join__enumValue(graph: UNDERWRITING)
   MORE_INFORMATION_REQUIRED @join__enumValue(graph: UNDERWRITING)
   REFERRED @join__enumValue(graph: UNDERWRITING)
+}
+
+input DeclineRenewalInput
+  @join__type(graph: POLICY)
+{
+  renewalId: UUID!
+  reason: String!
 }
 
 type DiscountCodeRate
@@ -889,6 +1293,45 @@ enum EligibilityRuleType
 {
   ENTRY_AGE @join__enumValue(graph: PRODUCT)
   RESIDENCE_COUNTRY @join__enumValue(graph: PRODUCT)
+}
+
+input EndorsementChangesInput
+  @join__type(graph: POLICY)
+{
+  policyholder: PolicyholderInput
+  insuredParties: [PolicyInsuredPartyInput!]
+  beneficiaries: [PolicyBeneficiaryInput!]
+  coverages: [PolicyCoverageInput!]
+  premiumAmount: Decimal
+}
+
+enum EndorsementStatus
+  @join__type(graph: POLICY)
+{
+  PENDING_APPROVAL @join__enumValue(graph: POLICY)
+  APPROVED @join__enumValue(graph: POLICY)
+  REJECTED @join__enumValue(graph: POLICY)
+}
+
+enum EndorsementType
+  @join__type(graph: POLICY)
+{
+  POLICYHOLDER_DETAILS_CHANGE @join__enumValue(graph: POLICY)
+  BENEFICIARY_CHANGE @join__enumValue(graph: POLICY)
+  INSURED_PARTY_CHANGE @join__enumValue(graph: POLICY)
+  COVERAGE_CHANGE @join__enumValue(graph: POLICY)
+  PREMIUM_ADJUSTMENT @join__enumValue(graph: POLICY)
+  CORRECTION @join__enumValue(graph: POLICY)
+}
+
+type EndorsementValues
+  @join__type(graph: POLICY)
+{
+  policyholder: Policyholder
+  insuredParties: [InsuredPartyValues!]
+  beneficiaries: [BeneficiaryValues!]
+  coverages: [CoverageValues!]
+  premiumAmount: Decimal
 }
 
 input ForgotPasswordInput
@@ -1081,6 +1524,17 @@ enum InsuredPartyType
   OTHER @join__enumValue(graph: QUOTATION)
 }
 
+type InsuredPartyValues
+  @join__type(graph: POLICY)
+{
+  fullName: String!
+  relationship: String!
+  customerId: UUID
+  dateOfBirth: LocalDate
+  gender: String
+  identificationNumber: String
+}
+
 """A person whose risk is priced."""
 type InsuredRisk
   @join__type(graph: QUOTATION)
@@ -1120,11 +1574,45 @@ type InsuredRiskProfile
   bodyMassIndex: Decimal
 }
 
+enum IssuanceChannel
+  @join__type(graph: POLICY)
+{
+  API @join__enumValue(graph: POLICY)
+  EVENT @join__enumValue(graph: POLICY)
+  RENEWAL @join__enumValue(graph: POLICY)
+}
+
+input IssuePolicyInput
+  @join__type(graph: POLICY)
+{
+  applicationId: UUID!
+  underwritingDecisionId: UUID!
+  customerId: UUID!
+  productId: UUID!
+  effectiveDate: LocalDate!
+  expirationDate: LocalDate!
+  premiumAmount: Decimal!
+  currency: String!
+  coverages: [PolicyCoverageInput!]!
+  idempotencyKey: String!
+  paymentFrequency: PaymentFrequency! = ANNUAL
+  applicationNumber: String
+  quotationId: UUID
+  productVersionId: UUID
+  planId: UUID
+  policyholder: PolicyholderInput
+  insuredParties: [PolicyInsuredPartyInput!]
+  beneficiaries: [PolicyBeneficiaryInput!]
+}
+
 scalar join__FieldSet
 
 enum join__Graph {
+  BILLING @join__graph(name: "billing", url: "http://host.docker.internal:5006/graphql")
+  CLAIMS @join__graph(name: "claims", url: "http://host.docker.internal:5008/graphql")
   CUSTOMER @join__graph(name: "customer", url: "http://host.docker.internal:5001/graphql")
   IDENTITY @join__graph(name: "identity", url: "http://host.docker.internal:5007/graphql")
+  POLICY @join__graph(name: "policy", url: "http://host.docker.internal:5005/graphql")
   PRODUCT @join__graph(name: "product", url: "http://host.docker.internal:5002/graphql")
   QUOTATION @join__graph(name: "quotation", url: "http://host.docker.internal:5003/graphql")
   UNDERWRITING @join__graph(name: "underwriting", url: "http://host.docker.internal:5004/graphql")
@@ -1185,7 +1673,9 @@ enum link__Purpose {
 The `LocalDate` scalar type represents a date without time or time zone information.
 """
 scalar LocalDate
+  @join__type(graph: CLAIMS)
   @join__type(graph: CUSTOMER)
+  @join__type(graph: POLICY)
   @join__type(graph: PRODUCT)
   @join__type(graph: QUOTATION)
   @join__type(graph: UNDERWRITING)
@@ -1204,6 +1694,12 @@ input LogoutInput
 {
   refreshToken: String!
 }
+
+"""The `Long` scalar type represents a signed 64-bit integer."""
+scalar Long
+  @join__type(graph: BILLING)
+  @join__type(graph: CLAIMS)
+  @specifiedBy(url: "https://scalars.graphql.org/chillicream/long.html")
 
 input ManualUnderwritingDecisionInput
   @join__type(graph: UNDERWRITING)
@@ -1231,12 +1727,36 @@ input MedicalDeclarationInput
 }
 
 type Mutation
+  @join__type(graph: BILLING)
+  @join__type(graph: CLAIMS)
   @join__type(graph: CUSTOMER)
   @join__type(graph: IDENTITY)
+  @join__type(graph: POLICY)
   @join__type(graph: PRODUCT)
   @join__type(graph: QUOTATION)
   @join__type(graph: UNDERWRITING)
 {
+  createPayment(input: CreatePaymentInput!): Payment! @join__field(graph: BILLING)
+  recordCashPayment(input: RecordCashPaymentInput!): Payment! @join__field(graph: BILLING)
+  retryPayment(input: RetryPaymentInput!): Payment! @join__field(graph: BILLING)
+  cancelPayment(input: CancelPaymentInput!): Payment! @join__field(graph: BILLING)
+  refundPayment(input: RefundPaymentInput!): Refund! @join__field(graph: BILLING)
+  submitClaim(input: SubmitClaimInput!): Claim! @join__field(graph: CLAIMS)
+  requestClaimDocumentUpload(input: RequestClaimDocumentUploadInput!): ClaimDocumentUpload! @join__field(graph: CLAIMS)
+  completeClaimDocumentUpload(input: CompleteClaimDocumentUploadInput!): ClaimDocument! @join__field(graph: CLAIMS)
+  verifyClaimDocument(input: VerifyClaimDocumentInput!): ClaimDocument! @join__field(graph: CLAIMS)
+  withdrawClaim(input: WithdrawClaimInput!): Claim! @join__field(graph: CLAIMS)
+  startClaimReview(claimId: UUID!): Claim! @join__field(graph: CLAIMS)
+  checkClaimPolicy(claimId: UUID!): Claim! @join__field(graph: CLAIMS)
+  assignClaimAssessor(input: AssignClaimAssessorInput!): Claim! @join__field(graph: CLAIMS)
+  startClaimAssessment(input: StartClaimAssessmentInput!): Claim! @join__field(graph: CLAIMS)
+  requestAdditionalDocuments(input: RequestAdditionalDocumentsInput!): Claim! @join__field(graph: CLAIMS)
+  resumeClaimReview(claimId: UUID!): Claim! @join__field(graph: CLAIMS)
+  submitClaimAssessment(input: SubmitClaimAssessmentInput!): Claim! @join__field(graph: CLAIMS)
+  approveClaim(input: ApproveClaimInput!): Claim! @join__field(graph: CLAIMS)
+  rejectClaim(input: RejectClaimInput!): Claim! @join__field(graph: CLAIMS)
+  createClaimSettlement(input: CreateClaimSettlementInput!): ClaimSettlement! @join__field(graph: CLAIMS)
+  retryClaimPayout(settlementId: UUID!): ClaimSettlement! @join__field(graph: CLAIMS)
   registerIndividualCustomer(input: RegisterIndividualCustomerInput!): Customer! @join__field(graph: CUSTOMER)
   registerCorporateCustomer(input: RegisterCorporateCustomerInput!): Customer! @join__field(graph: CUSTOMER)
   updateIndividualProfile(input: UpdateIndividualProfileInput!): Customer! @join__field(graph: CUSTOMER)
@@ -1265,6 +1785,18 @@ type Mutation
   forgotPassword(input: ForgotPasswordInput!): Boolean! @join__field(graph: IDENTITY)
   resetPassword(input: ResetPasswordInput!): Boolean! @join__field(graph: IDENTITY)
   changePassword(input: ChangePasswordInput!): Boolean! @join__field(graph: IDENTITY)
+  issuePolicy(input: IssuePolicyInput!): Policy! @join__field(graph: POLICY)
+  activatePolicy(input: ActivatePolicyInput!): Policy! @join__field(graph: POLICY)
+  cancelPolicy(input: CancelPolicyInput!): Policy! @join__field(graph: POLICY)
+  suspendPolicy(input: SuspendPolicyInput!): Policy! @join__field(graph: POLICY)
+  reinstatePolicy(input: ReinstatePolicyInput!): Policy! @join__field(graph: POLICY)
+  addPolicyDocument(input: AddPolicyDocumentInput!): PolicyDocument! @join__field(graph: POLICY)
+  createEndorsement(input: CreateEndorsementInput!): PolicyEndorsement! @join__field(graph: POLICY)
+  approveEndorsement(input: ApproveEndorsementInput!): PolicyEndorsement! @join__field(graph: POLICY)
+  rejectEndorsement(input: RejectEndorsementInput!): PolicyEndorsement! @join__field(graph: POLICY)
+  createRenewal(input: CreateRenewalInput!): PolicyRenewal! @join__field(graph: POLICY)
+  approveRenewal(input: ApproveRenewalInput!): PolicyRenewal! @join__field(graph: POLICY)
+  declineRenewal(input: DeclineRenewalInput!): PolicyRenewal! @join__field(graph: POLICY)
   createProduct(input: CreateProductInput!): CreateProductPayload! @join__field(graph: PRODUCT)
   updateProductDetails(input: UpdateProductDetailsInput!): Product! @join__field(graph: PRODUCT)
   createProductVersion(input: CreateProductVersionInput!): ProductVersion! @join__field(graph: PRODUCT)
@@ -1326,6 +1858,9 @@ input OccupationLoadingInput
 }
 
 input PaginationInput
+  @join__type(graph: BILLING)
+  @join__type(graph: CLAIMS)
+  @join__type(graph: POLICY)
   @join__type(graph: UNDERWRITING)
 {
   page: Int! = 1
@@ -1381,13 +1916,133 @@ input PartyIdentificationInput
   issuingCountry: String
 }
 
+enum PartyType
+  @join__type(graph: POLICY)
+{
+  INDIVIDUAL @join__enumValue(graph: POLICY)
+  ORGANIZATION @join__enumValue(graph: POLICY)
+}
+
+"""
+The collection of one amount for one policy, with its attempts and refunds.
+"""
+type Payment
+  @join__type(graph: BILLING, key: "id")
+{
+  """The policy number."""
+  businessReference: String!
+
+  """In major units, e.g. 1200.50."""
+  amount: Decimal!
+
+  """In the currency's minor units, e.g. 120050."""
+  amountMinor: Long!
+
+  """
+  The only proof of payment: being redirected back from the checkout page is not.
+  """
+  status: PaymentStatus!
+
+  """The hosted checkout page, while it waits for the customer."""
+  checkoutUrl: String
+
+  """Until then a failed or abandoned attempt can be retried."""
+  expiresAt: DateTime!
+
+  """
+  Set when an operator must look, e.g. COLLECTED_AFTER_CLOSE or DUPLICATE_COLLECTION.
+  """
+  reviewCode: String
+
+  """What can still be refunded; pending refunds are reserved."""
+  refundableAmount: Decimal!
+
+  """Needs refund:read."""
+  refunds: [Refund!]
+  id: UUID!
+  tenantId: UUID!
+  policyId: UUID!
+  customerId: UUID!
+  currency: String!
+  description: String!
+  succeededAt: DateTime
+  createdAt: DateTime!
+  cancellationReason: String
+  refundedAmount: Decimal!
+  attempts: [PaymentAttempt!]!
+}
+
+type PaymentAttempt
+  @join__type(graph: BILLING)
+{
+  """Cash only: the receipt handed to the customer."""
+  receiptNumber: String
+
+  """
+  Normalized, e.g. card_declined. On an open attempt: the last decline; the customer can still pay.
+  """
+  failureCode: String
+  id: UUID!
+  provider: PaymentProvider!
+  status: PaymentAttemptStatus!
+  providerPaymentId: String
+  failureMessage: String
+  startedAt: DateTime!
+  completedAt: DateTime
+}
+
+enum PaymentAttemptStatus
+  @join__type(graph: BILLING)
+{
+  CREATED @join__enumValue(graph: BILLING)
+  REQUIRES_CUSTOMER_ACTION @join__enumValue(graph: BILLING)
+  PROCESSING @join__enumValue(graph: BILLING)
+  SUCCEEDED @join__enumValue(graph: BILLING)
+  FAILED @join__enumValue(graph: BILLING)
+  CANCELLED @join__enumValue(graph: BILLING)
+  EXPIRED @join__enumValue(graph: BILLING)
+}
+
 enum PaymentFrequency
+  @join__type(graph: POLICY)
   @join__type(graph: QUOTATION)
 {
-  ANNUAL @join__enumValue(graph: QUOTATION)
-  SEMI_ANNUAL @join__enumValue(graph: QUOTATION)
-  QUARTERLY @join__enumValue(graph: QUOTATION)
-  MONTHLY @join__enumValue(graph: QUOTATION)
+  ANNUAL @join__enumValue(graph: POLICY) @join__enumValue(graph: QUOTATION)
+  SEMI_ANNUAL @join__enumValue(graph: POLICY) @join__enumValue(graph: QUOTATION)
+  QUARTERLY @join__enumValue(graph: POLICY) @join__enumValue(graph: QUOTATION)
+  MONTHLY @join__enumValue(graph: POLICY) @join__enumValue(graph: QUOTATION)
+}
+
+type PaymentPage
+  @join__type(graph: BILLING)
+{
+  items: [Payment!]!
+  page: Int!
+  pageSize: Int!
+  totalCount: Int!
+  totalPages: Int!
+  hasNextPage: Boolean!
+  hasPreviousPage: Boolean!
+}
+
+enum PaymentProvider
+  @join__type(graph: BILLING)
+{
+  STRIPE @join__enumValue(graph: BILLING)
+  CASH @join__enumValue(graph: BILLING)
+}
+
+enum PaymentStatus
+  @join__type(graph: BILLING)
+{
+  PENDING @join__enumValue(graph: BILLING)
+  PROCESSING @join__enumValue(graph: BILLING)
+  SUCCEEDED @join__enumValue(graph: BILLING)
+  PARTIALLY_REFUNDED @join__enumValue(graph: BILLING)
+  REFUNDED @join__enumValue(graph: BILLING)
+  FAILED @join__enumValue(graph: BILLING)
+  CANCELLED @join__enumValue(graph: BILLING)
+  EXPIRED @join__enumValue(graph: BILLING)
 }
 
 type Plan
@@ -1410,6 +2065,291 @@ input PlanRefInput
 {
   versionId: UUID!
   planId: UUID!
+}
+
+"""
+An insurance contract: its contractual snapshots, status and audit trail.
+"""
+type Policy
+  @join__type(graph: CLAIMS, key: "id")
+  @join__type(graph: POLICY, key: "id")
+{
+  """
+  Claims on this policy, newest first (the customer's own only, for a customer).
+  """
+  claims: [Claim!]! @join__field(graph: CLAIMS)
+  id: UUID!
+
+  """Current lifecycle status."""
+  status: PolicyStatus! @join__field(graph: POLICY)
+
+  """Coverage starts at the beginning of this date (business time zone)."""
+  effectiveDate: LocalDate! @join__field(graph: POLICY)
+
+  """Coverage ends at the end of this date (business time zone)."""
+  expirationDate: LocalDate! @join__field(graph: POLICY)
+
+  """Product rule at issuance: payment must be confirmed before activation."""
+  paymentRequired: Boolean! @join__field(graph: POLICY)
+
+  """The underwriting decision or case that approved the application."""
+  underwritingReference: String @join__field(graph: POLICY)
+
+  """For a renewal: the policy it continues."""
+  previousPolicyId: UUID @join__field(graph: POLICY)
+
+  """Audit trail: issuance, status changes and endorsements, oldest first."""
+  history: [PolicyHistoryEntry!]! @join__field(graph: POLICY)
+
+  """
+  Snapshot taken at issuance (or by an endorsement). Personal data: reads are audited.
+  """
+  policyholder: Policyholder! @join__field(graph: POLICY)
+
+  """Personal data: reads are audited."""
+  insuredParties: [PolicyInsuredParty!]! @join__field(graph: POLICY)
+
+  """Personal data: reads are audited."""
+  beneficiaries: [PolicyBeneficiary!]! @join__field(graph: POLICY)
+  tenantId: UUID! @join__field(graph: POLICY)
+  policyNumber: String! @join__field(graph: POLICY)
+  customerId: UUID! @join__field(graph: POLICY)
+  productId: UUID! @join__field(graph: POLICY)
+  productVersionId: UUID @join__field(graph: POLICY)
+  planId: UUID @join__field(graph: POLICY)
+  applicationId: UUID @join__field(graph: POLICY)
+  applicationNumber: String @join__field(graph: POLICY)
+  quotationId: UUID @join__field(graph: POLICY)
+  issuedAt: DateTime! @join__field(graph: POLICY)
+  issuedBy: String @join__field(graph: POLICY)
+  premiumAmount: Decimal! @join__field(graph: POLICY)
+  currency: String! @join__field(graph: POLICY)
+  paymentFrequency: PaymentFrequency! @join__field(graph: POLICY)
+  paymentReference: String @join__field(graph: POLICY)
+  paymentConfirmedAt: DateTime @join__field(graph: POLICY)
+  activatedAt: DateTime @join__field(graph: POLICY)
+  suspendedAt: DateTime @join__field(graph: POLICY)
+  cancelledAt: DateTime @join__field(graph: POLICY)
+  cancellationEffectiveDate: LocalDate @join__field(graph: POLICY)
+  cancellationReason: String @join__field(graph: POLICY)
+  terminatedAt: DateTime @join__field(graph: POLICY)
+  channel: IssuanceChannel! @join__field(graph: POLICY)
+  coverages: [PolicyCoverage!]! @join__field(graph: POLICY)
+  documents: [PolicyDocument!]! @join__field(graph: POLICY)
+}
+
+type PolicyBeneficiary
+  @join__type(graph: POLICY)
+{
+  id: UUID!
+  fullName: String!
+  relationship: String!
+  identificationNumber: String
+  allocationPercentage: Decimal!
+}
+
+input PolicyBeneficiaryInput
+  @join__type(graph: POLICY)
+{
+  fullName: String!
+  relationship: String!
+  allocationPercentage: Decimal!
+  identificationNumber: String
+}
+
+type PolicyCoverage
+  @join__type(graph: POLICY)
+{
+  id: UUID!
+  coverageCode: String!
+  coverageName: String
+  sumInsured: Decimal
+  currency: String!
+  premiumAmount: Decimal
+}
+
+input PolicyCoverageInput
+  @join__type(graph: POLICY)
+{
+  coverageCode: String!
+  coverageName: String
+  sumInsured: Decimal
+  premiumAmount: Decimal
+}
+
+type PolicyDocument
+  @join__type(graph: POLICY)
+{
+  """S3 object key of the file."""
+  storageKey: String!
+  id: UUID!
+  policyId: UUID!
+  documentType: String!
+  documentVersion: Int!
+  fileName: String!
+  generatedAt: DateTime!
+  createdAt: DateTime!
+}
+
+"""
+A controlled change to an issued policy, with the values before and after.
+"""
+type PolicyEndorsement
+  @join__type(graph: POLICY)
+{
+  """
+  The policy's values of the changed parts when the endorsement was requested.
+  """
+  previousValues: EndorsementValues!
+
+  """The requested values. Parts left null are unchanged."""
+  newValues: EndorsementValues!
+  id: UUID!
+  endorsementNumber: String!
+  policyId: UUID!
+  policyNumber: String!
+  endorsementType: EndorsementType!
+  status: EndorsementStatus!
+  reason: String!
+  effectiveDate: LocalDate!
+  requestedBy: String
+  requestedAt: DateTime!
+  decidedBy: String
+  approvedAt: DateTime
+  rejectedAt: DateTime
+  rejectionReason: String
+}
+
+input PolicyFilterInput
+  @join__type(graph: POLICY)
+{
+  customerId: UUID
+  productId: UUID
+  status: PolicyStatus
+  applicationId: UUID
+  effectiveFrom: LocalDate
+  effectiveTo: LocalDate
+  expirationFrom: LocalDate
+  expirationTo: LocalDate
+}
+
+type PolicyHistoryEntry
+  @join__type(graph: POLICY)
+{
+  """Identity user id, or system / event:<source> for automated changes."""
+  performedBy: String
+  id: UUID!
+  action: String!
+  previousStatus: PolicyStatus
+  newStatus: PolicyStatus!
+  changes: [PolicyKeyValue!]!
+  reason: String
+  createdAt: DateTime!
+}
+
+type Policyholder
+  @join__type(graph: POLICY)
+{
+  customerId: UUID!
+  partyType: PartyType!
+  fullName: String
+  dateOfBirth: LocalDate
+  identificationNumber: String
+  email: String
+  phoneNumber: String
+  address: String
+}
+
+input PolicyholderInput
+  @join__type(graph: POLICY)
+{
+  partyType: PartyType! = INDIVIDUAL
+  fullName: String
+  dateOfBirth: LocalDate
+  identificationNumber: String
+  email: String
+  phoneNumber: String
+  address: String
+}
+
+type PolicyInsuredParty
+  @join__type(graph: POLICY)
+{
+  id: UUID!
+  customerId: UUID
+  fullName: String!
+  dateOfBirth: LocalDate
+  gender: String
+  identificationNumber: String
+  relationship: String!
+}
+
+input PolicyInsuredPartyInput
+  @join__type(graph: POLICY)
+{
+  fullName: String!
+  relationship: String!
+  customerId: UUID
+  dateOfBirth: LocalDate
+  gender: String
+  identificationNumber: String
+}
+
+type PolicyKeyValue
+  @join__type(graph: POLICY)
+{
+  key: String!
+  value: String!
+}
+
+type PolicyPage
+  @join__type(graph: POLICY)
+{
+  items: [Policy!]!
+  page: Int!
+  pageSize: Int!
+  totalCount: Int!
+  totalPages: Int!
+  hasNextPage: Boolean!
+  hasPreviousPage: Boolean!
+}
+
+"""
+An offer to continue a policy for a following period. Approving it issues a new linked policy.
+"""
+type PolicyRenewal
+  @join__type(graph: POLICY)
+{
+  """The renewal policy, once approved."""
+  renewedPolicyId: UUID
+  id: UUID!
+  policyId: UUID!
+  policyNumber: String!
+  status: RenewalStatus!
+  effectiveDate: LocalDate!
+  expirationDate: LocalDate!
+  premiumAmount: Decimal!
+  currency: String!
+  requestedBy: String
+  offeredAt: DateTime!
+  decidedBy: String
+  decidedAt: DateTime
+  declineReason: String
+  renewedPolicyNumber: String
+}
+
+enum PolicyStatus
+  @join__type(graph: POLICY)
+{
+  PENDING_ISSUANCE @join__enumValue(graph: POLICY)
+  PENDING_PAYMENT @join__enumValue(graph: POLICY)
+  PENDING_ACTIVATION @join__enumValue(graph: POLICY)
+  ACTIVE @join__enumValue(graph: POLICY)
+  SUSPENDED @join__enumValue(graph: POLICY)
+  LAPSED @join__enumValue(graph: POLICY)
+  CANCELLED @join__enumValue(graph: POLICY)
+  EXPIRED @join__enumValue(graph: POLICY)
+  REJECTED @join__enumValue(graph: POLICY)
 }
 
 type PremiumAgeBand
@@ -1735,12 +2675,28 @@ input ProvideAdditionalInformationInput
 }
 
 type Query
+  @join__type(graph: BILLING)
+  @join__type(graph: CLAIMS)
   @join__type(graph: CUSTOMER)
   @join__type(graph: IDENTITY)
+  @join__type(graph: POLICY)
   @join__type(graph: PRODUCT)
   @join__type(graph: QUOTATION)
   @join__type(graph: UNDERWRITING)
 {
+  payment(id: UUID!): Payment @join__field(graph: BILLING)
+  paymentsByPolicy(policyId: UUID!): [Payment!]! @join__field(graph: BILLING)
+  paymentsByCustomer(customerId: UUID!, pagination: PaginationInput): PaymentPage! @join__field(graph: BILLING)
+  paymentAttempts(paymentId: UUID!): [PaymentAttempt!]! @join__field(graph: BILLING)
+  refund(id: UUID!): Refund @join__field(graph: BILLING)
+  getClaim(id: UUID!): Claim @join__field(graph: CLAIMS)
+  getClaimByNumber(claimNumber: String!): Claim @join__field(graph: CLAIMS)
+  getClaims(filter: ClaimFilterInput, pagination: PaginationInput): ClaimPage! @join__field(graph: CLAIMS)
+  getClaimHistory(claimId: UUID!): [ClaimStatusHistoryEntry!]! @join__field(graph: CLAIMS)
+  getClaimDocuments(claimId: UUID!): [ClaimDocument!]! @join__field(graph: CLAIMS)
+  getClaimAssessments(claimId: UUID!): [ClaimAssessment!]! @join__field(graph: CLAIMS)
+  getClaimDocumentDownloadUrl(claimId: UUID!, documentId: UUID!): ClaimDocumentDownload! @join__field(graph: CLAIMS)
+  getClaimSettlement(claimId: UUID!): ClaimSettlement @join__field(graph: CLAIMS)
   customer(id: UUID!): Customer @join__field(graph: CUSTOMER)
   customerByNumber(customerNumber: String!): Customer @join__field(graph: CUSTOMER)
   customers(customerNumber: String, type: CustomerType, name: String, email: String, phone: String, identificationNumber: String, status: CustomerStatus, page: Int! = 1, pageSize: Int! = 20): CustomerPage! @join__field(graph: CUSTOMER)
@@ -1749,6 +2705,14 @@ type Query
   me: CurrentUser! @join__field(graph: IDENTITY)
   ping(message: String!): String! @join__field(graph: IDENTITY)
   serverTime: DateTime! @join__field(graph: IDENTITY)
+  policy(id: UUID!): Policy @join__field(graph: POLICY)
+  policyByNumber(policyNumber: String!): Policy @join__field(graph: POLICY)
+  policies(filter: PolicyFilterInput, pagination: PaginationInput): PolicyPage! @join__field(graph: POLICY)
+  policyEndorsements(policyId: UUID!): [PolicyEndorsement!]! @join__field(graph: POLICY)
+  policyEndorsement(id: UUID!): PolicyEndorsement @join__field(graph: POLICY)
+  policyHistory(policyId: UUID!): [PolicyHistoryEntry!]! @join__field(graph: POLICY)
+  policyDocuments(policyId: UUID!): [PolicyDocument!]! @join__field(graph: POLICY)
+  policyRenewals(policyId: UUID!): [PolicyRenewal!]! @join__field(graph: POLICY)
   product(id: UUID!): Product @join__field(graph: PRODUCT)
   productByCode(code: String!): Product @join__field(graph: PRODUCT)
   products(name: String, lineOfBusiness: LineOfBusiness, page: Int! = 1, pageSize: Int! = 20): ProductPage! @join__field(graph: PRODUCT)
@@ -1971,6 +2935,18 @@ input ReassessUnderwritingCaseInput
   applicationSnapshot: ApplicationSnapshotInput
 }
 
+input RecordCashPaymentInput
+  @join__type(graph: BILLING)
+{
+  policyId: UUID!
+  customerId: UUID!
+  amount: Decimal!
+  currency: String!
+  receiptNumber: String!
+  idempotencyKey: String!
+  description: String
+}
+
 enum ReferralReviewStatus
   @join__type(graph: UNDERWRITING)
 {
@@ -1984,6 +2960,38 @@ input RefreshTokenInput
   @join__type(graph: IDENTITY)
 {
   refreshToken: String!
+}
+
+type Refund
+  @join__type(graph: BILLING)
+{
+  id: UUID!
+  paymentId: UUID!
+  paymentAttemptId: UUID!
+  amount: Decimal!
+  currency: String!
+  reason: String
+  status: RefundStatus!
+  requestedBy: String
+  requestedAt: DateTime!
+  completedAt: DateTime
+}
+
+input RefundPaymentInput
+  @join__type(graph: BILLING)
+{
+  paymentId: UUID!
+  amount: Decimal!
+  idempotencyKey: String!
+  reason: String
+}
+
+enum RefundStatus
+  @join__type(graph: BILLING)
+{
+  PENDING @join__enumValue(graph: BILLING)
+  SUCCEEDED @join__enumValue(graph: BILLING)
+  FAILED @join__enumValue(graph: BILLING)
 }
 
 input RegisterCorporateCustomerInput
@@ -2034,6 +3042,28 @@ type RegisterPayload
   emailVerificationRequired: Boolean!
 }
 
+input ReinstatePolicyInput
+  @join__type(graph: POLICY)
+{
+  policyId: UUID!
+  reason: String!
+}
+
+input RejectClaimInput
+  @join__type(graph: CLAIMS)
+{
+  claimId: UUID!
+  reason: String!
+  reasonCode: String
+}
+
+input RejectEndorsementInput
+  @join__type(graph: POLICY)
+{
+  endorsementId: UUID!
+  reason: String!
+}
+
 input RejectQuotationInput
   @join__type(graph: QUOTATION)
 {
@@ -2049,6 +3079,22 @@ input RemoveCustomerIdentificationInput
   reason: String!
 }
 
+enum RenewalStatus
+  @join__type(graph: POLICY)
+{
+  OFFERED @join__enumValue(graph: POLICY)
+  COMPLETED @join__enumValue(graph: POLICY)
+  DECLINED @join__enumValue(graph: POLICY)
+}
+
+input RequestAdditionalDocumentsInput
+  @join__type(graph: CLAIMS)
+{
+  claimId: UUID!
+  documentTypes: [String!]!
+  reason: String!
+}
+
 input RequestAdditionalInformationInput
   @join__type(graph: UNDERWRITING)
 {
@@ -2056,6 +3102,15 @@ input RequestAdditionalInformationInput
   requestedItems: [String!]!
   reasonCodes: [String!]
   note: String
+}
+
+input RequestClaimDocumentUploadInput
+  @join__type(graph: CLAIMS)
+{
+  claimId: UUID!
+  documentType: String!
+  fileName: String!
+  contentType: String!
 }
 
 input ResendVerificationEmailInput
@@ -2070,6 +3125,13 @@ input ResetPasswordInput
 {
   token: String!
   newPassword: String!
+}
+
+input RetryPaymentInput
+  @join__type(graph: BILLING)
+{
+  paymentId: UUID!
+  idempotencyKey: String!
 }
 
 input ReviseQuotationInput
@@ -2216,6 +3278,13 @@ input SetPlanPremiumInput
   ageBands: [PremiumAgeBandInput!]
 }
 
+input StartClaimAssessmentInput
+  @join__type(graph: CLAIMS)
+{
+  claimId: UUID!
+  assessorId: UUID
+}
+
 enum SubmissionChannel
   @join__type(graph: UNDERWRITING)
 {
@@ -2229,6 +3298,30 @@ input SubmitApplicationInput
   applicationId: UUID!
 }
 
+input SubmitClaimAssessmentInput
+  @join__type(graph: CLAIMS)
+{
+  claimId: UUID!
+  assessedAmount: Decimal!
+  deductibleAmount: Decimal!
+  recommendation: ClaimAssessmentRecommendation!
+  recommendedAmount: Decimal
+  notes: String
+}
+
+input SubmitClaimInput
+  @join__type(graph: CLAIMS)
+{
+  customerId: UUID!
+  policyId: UUID!
+  claimType: String!
+  incidentDate: DateTime!
+  incidentDescription: String!
+  claimedAmount: Decimal!
+  currency: String!
+  idempotencyKey: String!
+}
+
 input SubmitUnderwritingRequestInput
   @join__type(graph: UNDERWRITING)
 {
@@ -2239,6 +3332,13 @@ input SubmitUnderwritingRequestInput
   idempotencyKey: String!
   applicationId: UUID
   applicationNumber: String
+}
+
+input SuspendPolicyInput
+  @join__type(graph: POLICY)
+{
+  policyId: UUID!
+  reason: String!
 }
 
 """
@@ -2577,12 +3677,24 @@ input UpdateProductVersionTermsInput
 The `UUID` scalar type represents a Universally Unique Identifier (UUID) as defined by RFC 9562.
 """
 scalar UUID
+  @join__type(graph: BILLING)
+  @join__type(graph: CLAIMS)
   @join__type(graph: CUSTOMER)
   @join__type(graph: IDENTITY)
+  @join__type(graph: POLICY)
   @join__type(graph: PRODUCT)
   @join__type(graph: QUOTATION)
   @join__type(graph: UNDERWRITING)
   @specifiedBy(url: "https://scalars.graphql.org/chillicream/uuid.html")
+
+input VerifyClaimDocumentInput
+  @join__type(graph: CLAIMS)
+{
+  claimId: UUID!
+  documentId: UUID!
+  accepted: Boolean!
+  reason: String
+}
 
 input VerifyEmailInput
   @join__type(graph: IDENTITY)
@@ -2594,5 +3706,12 @@ input WithdrawApplicationInput
   @join__type(graph: QUOTATION)
 {
   applicationId: UUID!
+  reason: String
+}
+
+input WithdrawClaimInput
+  @join__type(graph: CLAIMS)
+{
+  claimId: UUID!
   reason: String
 }

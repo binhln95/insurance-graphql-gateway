@@ -24,6 +24,9 @@ override_subgraph_url:
   product: ${env.PRODUCT_SUBGRAPH_URL}
   quotation: ${env.QUOTATION_SUBGRAPH_URL}
   underwriting: ${env.UNDERWRITING_SUBGRAPH_URL}
+  policy: ${env.POLICY_SUBGRAPH_URL}
+  billing: ${env.BILLING_SUBGRAPH_URL}
+  claims: ${env.CLAIMS_SUBGRAPH_URL}
 
 # Liveness/readiness for Docker and the ALB target group.
 health_check:

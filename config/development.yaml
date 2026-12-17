@@ -48,8 +48,22 @@ subgraphs:
     schema:
       file: ../subgraphs/underwriting.graphql
 
-  # Add each subgraph here once its service exposes GraphQL:
-  # policy:
-  #   routing_url: http://host.docker.internal:5005/graphql
-  #   schema:
-  #     file: ../subgraphs/policy.graphql
+  # insurance-policy-service (Hot Chocolate + Apollo Federation): policies, endorsements, renewals, documents.
+  policy:
+    routing_url: http://host.docker.internal:5005/graphql
+    schema:
+      file: ../subgraphs/policy.graphql
+
+  # insurance-billing-service (Hot Chocolate + Apollo Federation): payments, attempts, refunds.
+  billing:
+    routing_url: http://host.docker.internal:5006/graphql
+    schema:
+      file: ../subgraphs/billing.graphql
+
+  # insurance-claims-service (Hot Chocolate + Apollo Federation): claims, documents, assessments, decisions, settlements.
+  claims:
+    routing_url: http://host.docker.internal:5008/graphql
+    schema:
+      file: ../subgraphs/claims.graphql
+
+  # Add each new subgraph here once its service exposes GraphQL.

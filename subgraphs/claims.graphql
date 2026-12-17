@@ -1,0 +1,416 @@
+schema
+  @link(
+    url: "https://specs.apollo.dev/federation/v2.6"
+    import: ["@key", "@tag", "FieldSet"]
+  ) {
+  query: Query
+  mutation: Mutation
+}
+
+type Query {
+  getClaim(id: UUID!): Claim @cost(weight: "10")
+  getClaimByNumber(claimNumber: String!): Claim @cost(weight: "10")
+  getClaims(filter: ClaimFilterInput, pagination: PaginationInput): ClaimPage!
+    @cost(weight: "10")
+  getClaimHistory(claimId: UUID!): [ClaimStatusHistoryEntry!]!
+    @cost(weight: "10")
+  getClaimDocuments(claimId: UUID!): [ClaimDocument!]! @cost(weight: "10")
+  getClaimAssessments(claimId: UUID!): [ClaimAssessment!]! @cost(weight: "10")
+  getClaimDocumentDownloadUrl(claimId: UUID!, documentId: UUID!): ClaimDocumentDownload!
+    @cost(weight: "10")
+  getClaimSettlement(claimId: UUID!): ClaimSettlement @cost(weight: "10")
+  _service: _Service!
+  _entities(representations: [_Any!]!): [_Entity]! @cost(weight: "10")
+}
+
+type Mutation {
+  submitClaim(input: SubmitClaimInput!): Claim! @cost(weight: "10")
+  requestClaimDocumentUpload(input: RequestClaimDocumentUploadInput!): ClaimDocumentUpload!
+    @cost(weight: "10")
+  completeClaimDocumentUpload(input: CompleteClaimDocumentUploadInput!): ClaimDocument!
+    @cost(weight: "10")
+  verifyClaimDocument(input: VerifyClaimDocumentInput!): ClaimDocument!
+    @cost(weight: "10")
+  withdrawClaim(input: WithdrawClaimInput!): Claim! @cost(weight: "10")
+  startClaimReview(claimId: UUID!): Claim! @cost(weight: "10")
+  checkClaimPolicy(claimId: UUID!): Claim! @cost(weight: "10")
+  assignClaimAssessor(input: AssignClaimAssessorInput!): Claim!
+    @cost(weight: "10")
+  startClaimAssessment(input: StartClaimAssessmentInput!): Claim!
+    @cost(weight: "10")
+  requestAdditionalDocuments(input: RequestAdditionalDocumentsInput!): Claim!
+    @cost(weight: "10")
+  resumeClaimReview(claimId: UUID!): Claim! @cost(weight: "10")
+  submitClaimAssessment(input: SubmitClaimAssessmentInput!): Claim!
+    @cost(weight: "10")
+  approveClaim(input: ApproveClaimInput!): Claim! @cost(weight: "10")
+  rejectClaim(input: RejectClaimInput!): Claim! @cost(weight: "10")
+  createClaimSettlement(input: CreateClaimSettlementInput!): ClaimSettlement!
+    @cost(weight: "10")
+  retryClaimPayout(settlementId: UUID!): ClaimSettlement! @cost(weight: "10")
+}
+
+"This type provides a field named sdl: String! which exposes the SDL of the service's schema. This SDL (schema definition language) is a printed version of the service's schema including the annotations of federation directives. This SDL does not include the additions of the federation spec."
+type _Service {
+  sdl: String!
+}
+
+"A request for compensation after an insured incident, with its documents, assessments, decisions and history."
+type Claim @key(fields: "id") {
+  "Human-readable business identifier, e.g. CLM-2027-000042."
+  claimNumber: String!
+  "Configured claim type code, e.g. VEHICLE_DAMAGE."
+  claimType: String!
+  "Changes only through the workflow mutations, never directly."
+  status: ClaimStatus!
+  "Requested by the claimant, in major units."
+  claimedAmount: Decimal!
+  "Set when the claim is approved."
+  approvedAmount: Decimal
+  "Evidence asked for while the claim is PENDING_DOCUMENTS."
+  requestedDocumentTypes: [String!]!
+  "Whether the policy covered the incident date, as Policy reported it. Null until checked."
+  policyCheck: ClaimPolicyCheck
+  "Oldest first. Customers do not see assessors' notes."
+  assessments: [ClaimAssessment!]!
+  "Every status transition: who, when and why. Oldest first."
+  history: [ClaimStatusHistoryEntry!]!
+  "The settlement and its payout, once the approved claim is being paid."
+  settlement: ClaimSettlement @cost(weight: "10")
+  id: UUID!
+  tenantId: UUID!
+  customerId: UUID!
+  policyId: UUID!
+  incidentDate: DateTime!
+  incidentDescription: String!
+  currency: String!
+  submittedAt: DateTime!
+  submittedBy: UUID!
+  assessorId: UUID
+  settlementId: UUID
+  documents: [ClaimDocument!]!
+  decisions: [ClaimDecision!]!
+}
+
+"Immutable once submitted; a correction is a new assessment and the previous one becomes SUPERSEDED."
+type ClaimAssessment {
+  id: UUID!
+  claimId: UUID!
+  assessmentNumber: Int!
+  assessorId: UUID!
+  assessedAmount: Decimal!
+  deductibleAmount: Decimal!
+  recommendedAmount: Decimal!
+  currency: String!
+  recommendation: ClaimAssessmentRecommendation!
+  assessmentNotes: String
+  status: ClaimAssessmentStatus!
+  assessedAt: DateTime!
+}
+
+type ClaimDecision {
+  "When the policy check the decision relied on was taken."
+  policyCheckedAt: DateTime
+  id: UUID!
+  claimId: UUID!
+  decision: ClaimDecisionOutcome!
+  assessmentId: UUID
+  assessmentNumber: Int
+  approvedAmount: Decimal
+  reasonCode: String
+  decisionReason: String!
+  decidedBy: UUID!
+  decidedAt: DateTime!
+}
+
+type ClaimDocument {
+  "Bytes, measured in storage when the upload was completed."
+  fileSize: Long
+  id: UUID!
+  claimId: UUID!
+  documentType: String!
+  fileName: String!
+  contentType: String!
+  verificationStatus: ClaimDocumentVerificationStatus!
+  uploadedBy: UUID!
+  requestedAt: DateTime!
+  uploadedAt: DateTime
+  verifiedBy: UUID
+  verifiedAt: DateTime
+  rejectionReason: String
+}
+
+type ClaimDocumentDownload {
+  documentId: UUID!
+  fileName: String!
+  url: String!
+  expiresAt: DateTime!
+}
+
+"PUT the file to uploadUrl with the header Content-Type: <contentType> before expiresAt, then call completeClaimDocumentUpload."
+type ClaimDocumentUpload {
+  document: ClaimDocument!
+  uploadUrl: String!
+  contentType: String!
+  expiresAt: DateTime!
+}
+
+type ClaimPage {
+  items: [Claim!]!
+  page: Int!
+  pageSize: Int!
+  totalCount: Int!
+  totalPages: Int!
+  hasNextPage: Boolean!
+  hasPreviousPage: Boolean!
+}
+
+type ClaimPolicyCheck {
+  "The incident date in the policy's time zone, as compared with its term."
+  incidentDate: LocalDate!
+  "Why the incident is not covered: POLICY_NOT_IN_FORCE, INCIDENT_OUTSIDE_POLICY_TERM, INCIDENT_AFTER_CANCELLATION, POLICY_SUSPENDED_AT_INCIDENT or INCIDENT_AFTER_LAPSE."
+  ineligibilityCode: String
+  policyNumber: String!
+  policyStatus: String!
+  effectiveDate: LocalDate!
+  expirationDate: LocalDate!
+  cancellationEffectiveDate: LocalDate
+  coverageCodes: [String!]!
+  eligible: Boolean!
+  checkedAt: DateTime!
+}
+
+"The approved amount owed for a claim and the state of its payout, executed by the Payment service."
+type ClaimSettlement @key(fields: "id") {
+  "How many times the payout was requested."
+  payoutAttempt: Int!
+  "The Payment service's reference for the payout."
+  paymentReference: String
+  id: UUID!
+  tenantId: UUID!
+  claimId: UUID!
+  claimNumber: String!
+  settlementNumber: String!
+  settlementAmount: Decimal!
+  currency: String!
+  payeeReference: String!
+  status: ClaimSettlementStatus!
+  lastFailureCode: String
+  createdAt: DateTime!
+  createdBy: UUID!
+  requestedAt: DateTime!
+  paidAt: DateTime
+}
+
+type ClaimStatusHistoryEntry {
+  id: UUID!
+  claimId: UUID!
+  previousStatus: ClaimStatus
+  newStatus: ClaimStatus!
+  changedBy: UUID!
+  reason: String
+  createdAt: DateTime!
+}
+
+type Policy @key(fields: "id") {
+  "Claims on this policy, newest first (the customer's own only, for a customer)."
+  claims: [Claim!]! @cost(weight: "10")
+  id: UUID!
+}
+
+"Union of all types that key directive applied. This information is needed by the Apollo federation gateway."
+union _Entity = Claim | ClaimSettlement | Policy
+
+input ApproveClaimInput {
+  claimId: UUID!
+  reason: String!
+  approvedAmount: Decimal
+}
+
+input AssignClaimAssessorInput {
+  claimId: UUID!
+  assessorId: UUID!
+}
+
+input ClaimFilterInput {
+  customerId: UUID
+  policyId: UUID
+  status: ClaimStatus
+  claimType: String
+  assessorId: UUID
+  submittedFrom: DateTime
+  submittedTo: DateTime
+}
+
+input CompleteClaimDocumentUploadInput {
+  claimId: UUID!
+  documentId: UUID!
+}
+
+input CreateClaimSettlementInput {
+  claimId: UUID!
+  payeeReference: String!
+}
+
+input PaginationInput {
+  page: Int! = 1
+  pageSize: Int! = 20
+}
+
+input RejectClaimInput {
+  claimId: UUID!
+  reason: String!
+  reasonCode: String
+}
+
+input RequestAdditionalDocumentsInput {
+  claimId: UUID!
+  documentTypes: [String!]!
+  reason: String!
+}
+
+input RequestClaimDocumentUploadInput {
+  claimId: UUID!
+  documentType: String!
+  fileName: String!
+  contentType: String!
+}
+
+input StartClaimAssessmentInput {
+  claimId: UUID!
+  assessorId: UUID
+}
+
+input SubmitClaimAssessmentInput {
+  claimId: UUID!
+  assessedAmount: Decimal!
+  deductibleAmount: Decimal!
+  recommendation: ClaimAssessmentRecommendation!
+  recommendedAmount: Decimal
+  notes: String
+}
+
+input SubmitClaimInput {
+  customerId: UUID!
+  policyId: UUID!
+  claimType: String!
+  incidentDate: DateTime!
+  incidentDescription: String!
+  claimedAmount: Decimal!
+  currency: String!
+  idempotencyKey: String!
+}
+
+input VerifyClaimDocumentInput {
+  claimId: UUID!
+  documentId: UUID!
+  accepted: Boolean!
+  reason: String
+}
+
+input WithdrawClaimInput {
+  claimId: UUID!
+  reason: String
+}
+
+"Defines when a policy shall be executed."
+enum ApplyPolicy {
+  "Before the resolver was executed."
+  BEFORE_RESOLVER
+  "After the resolver was executed."
+  AFTER_RESOLVER
+  "The policy is applied in the validation step before the execution."
+  VALIDATION
+}
+
+enum ClaimAssessmentRecommendation {
+  APPROVE
+  REJECT
+}
+
+enum ClaimAssessmentStatus {
+  SUBMITTED
+  SUPERSEDED
+}
+
+enum ClaimDecisionOutcome {
+  APPROVED
+  REJECTED
+  MORE_INFORMATION_REQUIRED
+}
+
+enum ClaimDocumentVerificationStatus {
+  PENDING_UPLOAD
+  UPLOADED
+  VERIFIED
+  REJECTED
+}
+
+enum ClaimSettlementStatus {
+  PAYOUT_REQUESTED
+  PAYOUT_FAILED
+  PAID
+}
+
+enum ClaimStatus {
+  SUBMITTED
+  UNDER_REVIEW
+  PENDING_DOCUMENTS
+  UNDER_ASSESSMENT
+  APPROVED
+  REJECTED
+  PENDING_PAYOUT
+  SETTLED
+  WITHDRAWN
+}
+
+"The _Any scalar is used to pass representations of entities from external services into the root _entities field for execution. Validation of the _Any scalar is done by matching the __typename and @external fields defined in the schema."
+scalar _Any
+
+"The `DateTime` scalar type represents a date and time with time zone offset information."
+scalar DateTime
+  @specifiedBy(url: "https://scalars.graphql.org/chillicream/date-time.html")
+
+"The `Decimal` scalar type represents a decimal floating-point number with high precision."
+scalar Decimal
+  @specifiedBy(url: "https://scalars.graphql.org/chillicream/decimal.html")
+
+"Scalar representing a set of fields."
+scalar FieldSet
+
+"The `LocalDate` scalar type represents a date without time or time zone information."
+scalar LocalDate
+  @specifiedBy(url: "https://scalars.graphql.org/chillicream/local-date.html")
+
+"The `Long` scalar type represents a signed 64-bit integer."
+scalar Long
+  @specifiedBy(url: "https://scalars.graphql.org/chillicream/long.html")
+
+"The `UUID` scalar type represents a Universally Unique Identifier (UUID) as defined by RFC 9562."
+scalar UUID
+  @specifiedBy(url: "https://scalars.graphql.org/chillicream/uuid.html")
+
+"The purpose of the `cost` directive is to define a `weight` for GraphQL types, fields, and arguments. Static analysis can use these weights when calculating the overall cost of a query or response."
+directive @cost(
+  "The `weight` argument defines what value to add to the overall cost for every appearance, or possible appearance, of a type, field, argument, etc."
+  weight: String!
+) on
+  | SCALAR
+  | OBJECT
+  | FIELD_DEFINITION
+  | ARGUMENT_DEFINITION
+  | ENUM
+  | INPUT_FIELD_DEFINITION
+
+"Used to indicate a combination of fields that can be used to uniquely identify and fetch an object or interface."
+directive @key(fields: FieldSet!, resolvable: Boolean = true) repeatable on
+  | OBJECT
+  | INTERFACE
+
+"Links definitions within the document to external schemas."
+directive @link(
+  "Gets imported specification url."
+  url: String!
+  "Gets optional list of imported element names."
+  import: [String!]
+) repeatable on SCHEMA
